@@ -281,7 +281,7 @@ function drawChart(){
  const coords=points.map((p,i)=>{
   const pointX=p.x??i*step;
   const progress=Math.max(0,Math.min(1,pointX/flightWidth));
-  const curvedRise=finalRise*Math.pow(progress,1.8);
+  const curvedRise=finalRise*Math.pow(progress,0.62);
   return {
    x:27+pointX-offset,
    y:chartBottom-curvedRise*chartHeight
