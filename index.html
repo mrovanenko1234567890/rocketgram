@@ -285,7 +285,8 @@ function drawChart(){
  // Последняя точка
 
  let last=coords[coords.length-1];
-
+$('rocket').style.left=(last.x-19)+'px';
+$('rocket').style.bottom=(h-last.y-19)+'px';
  ctx.beginPath();
 
  ctx.arc(last.x,last.y,5,0,Math.PI*2);
