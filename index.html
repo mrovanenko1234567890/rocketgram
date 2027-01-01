@@ -1,162 +1,487 @@
 <!DOCTYPE html>
+
 <html lang="ru">
+
 <head>
+
 <meta charset="UTF-8">
+
 <meta name="viewport" content="width=device-width, initial-scale=1">
+
 <title>RocketX</title>
+
 <style>
+
 *{box-sizing:border-box}
-body{margin:0;background:#080d19;color:white;font-family:Arial,sans-serif;text-align:center}
-header{padding:22px;font-size:27px;font-weight:bold;color:#52d6ff}
+
+body{
+
+ margin:0;background:#080d19;color:white;
+
+ font-family:Arial,sans-serif;text-align:center
+
+}
+
+header{
+
+ padding:22px;font-size:27px;font-weight:bold;
+
+ color:#52d6ff;letter-spacing:2px
+
+}
+
 .panel{max-width:480px;margin:15px auto;padding:18px}
-.game{height:310px;background:linear-gradient(#111e39,#080d19);border:1px solid #263a5c;border-radius:20px;position:relative;overflow:hidden}
-#mult{font-size:52px;font-weight:bold;margin-top:55px;color:#50e5ff}
-#rocket{font-size:48px;position:absolute;bottom:25px;left:45%;transition:bottom .1s}
-input,button{width:100%;padding:15px;margin-top:12px;border:0;border-radius:12px;font-size:17px}
+
+.game{
+
+ height:310px;
+
+ background:linear-gradient(#111e39,#080d19);
+
+ border:1px solid #263a5c;border-radius:20px;
+
+ position:relative;overflow:hidden
+
+}
+
+#mult{
+
+ position:absolute;top:24px;width:100%;
+
+ font-size:52px;font-weight:bold;color:#50e5ff;
+
+ z-index:3
+
+}
+
+#chart{
+
+ position:absolute;inset:0;width:100%;height:100%;
+
+ z-index:1
+
+}
+
+#rocket{
+
+ font-size:38px;position:absolute;
+
+ left:45%;bottom:25px;z-index:2;
+
+ transition:bottom .1s
+
+}
+
+input,button{
+
+ width:100%;padding:15px;margin-top:12px;
+
+ border:0;border-radius:12px;font-size:17px
+
+}
+
 input{background:#1b2940;color:white}
+
 button{background:#168eea;color:white;font-weight:bold}
+
 button:disabled{opacity:.4}
+
 #cash{background:#16a36b}
-.info{display:flex;justify-content:space-between;margin:18px 0;font-size:18px}
+
+.info{
+
+ display:flex;justify-content:space-between;
+
+ margin:18px 0;font-size:18px
+
+}
+
 #status{margin:15px;color:#a8bdd9}
+
+#history{
+
+ max-height:180px;overflow:auto;text-align:left
+
+}
+
+#history div{
+
+ padding:10px;border-bottom:1px solid #263a5c
+
+}
+
 </style>
+
 </head>
+
 <body>
+
 <header>🚀 ROCKETX</header>
+
 <div class="panel">
-<div class="info"><span>Баланс</span><b id="balance">1000</b></div>
+
+<div class="info">
+
+<span>Баланс</span><b id="balance">1000</b>
+
+</div>
+
 <div class="game">
+
 <div id="mult">1.00x</div>
+
+<canvas id="chart"></canvas>
+
 <div id="rocket">🚀</div>
+
 </div>
+
 <div id="status">Готов к полёту?</div>
-<input id="bet" type="number" value="100" min="1" placeholder="Размер ставки">
-<button id="start" onclick="startGame()">🚀 СДЕЛАТЬ СТАВКУ</button>
-<button id="cash" onclick="cashOut()" disabled>ЗАБРАТЬ ВЫИГРЫШ</button>
-<div class="info"><span>Текущий выигрыш</span><b id="win">0</b></div>
-<h3>История игр</h3>
-<div id="history"></div>
+
+<input id="bet" type="number" value="100" min="1"
+
+placeholder="Размер ставки">
+
+<button id="start" onclick="startGame()">
+
+🚀 СДЕЛАТЬ СТАВКУ
+
+</button>
+
+<button id="cash" onclick="cashOut()" disabled>
+
+ЗАБРАТЬ ВЫИГРЫШ
+
+</button>
+
+<div class="info">
+
+<span>Текущий выигрыш</span><b id="win">0</b>
+
 </div>
+
+<h3>История игр</h3>
+
+<div id="history"></div>
+
+</div>
+
 <script>
+
 let balance=1000,bet=0,mult=1,crash=0,timer=null;
-let playing=false,cashed=false,betPlaced=false;
+
+let playing=false,betPlaced=false;
+
 let bettingOpen=false,nextTimer=null;
+
+let points=[];
 
 const $=id=>document.getElementById(id);
 
+const canvas=$('chart');
+
+const ctx=canvas.getContext('2d');
+
+function resizeCanvas(){
+
+ const rect=canvas.getBoundingClientRect();
+
+ const dpr=window.devicePixelRatio||1;
+
+ canvas.width=rect.width*dpr;
+
+ canvas.height=rect.height*dpr;
+
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+
+ drawChart();
+
+}
+
+function drawChart(){
+
+ const w=canvas.clientWidth;
+
+ const h=canvas.clientHeight;
+
+ ctx.clearRect(0,0,w,h);
+
+ // Сетка
+
+ ctx.strokeStyle='rgba(100,160,220,.10)';
+
+ ctx.lineWidth=1;
+
+ for(let x=0;x<w;x+=40){
+
+  ctx.beginPath();ctx.moveTo(x,0);
+
+  ctx.lineTo(x,h);ctx.stroke();
+
+ }
+
+ for(let y=0;y<h;y+=40){
+
+  ctx.beginPath();ctx.moveTo(0,y);
+
+  ctx.lineTo(w,y);ctx.stroke();
+
+ }
+
+ if(points.length<2)return;
+
+ let maxY=Math.max(2,...points.map(p=>p.y));
+
+ let maxX=Math.max(10,points.length);
+
+ let coords=points.map((p,i)=>({
+
+  x:12+i/maxX*(w-24),
+
+  y:h-20-(p.y-1)/(maxY-1)*(h-95)
+
+ }));
+
+ // Заливка графика
+
+ ctx.beginPath();
+
+ ctx.moveTo(coords[0].x,h);
+
+ coords.forEach(p=>ctx.lineTo(p.x,p.y));
+
+ ctx.lineTo(coords[coords.length-1].x,h);
+
+ ctx.closePath();
+
+ ctx.fillStyle='rgba(25,210,160,.12)';
+
+ ctx.fill();
+
+ // Линия
+
+ ctx.beginPath();
+
+ coords.forEach((p,i)=>{
+
+  if(i===0)ctx.moveTo(p.x,p.y);
+
+  else ctx.lineTo(p.x,p.y);
+
+ });
+
+ ctx.strokeStyle='#20e5a0';
+
+ ctx.lineWidth=3;
+
+ ctx.shadowColor='#20e5a0';
+
+ ctx.shadowBlur=12;
+
+ ctx.stroke();
+
+ ctx.shadowBlur=0;
+
+ // Последняя точка
+
+ let last=coords[coords.length-1];
+
+ ctx.beginPath();
+
+ ctx.arc(last.x,last.y,5,0,Math.PI*2);
+
+ ctx.fillStyle='#52d6ff';
+
+ ctx.fill();
+
+}
+
 function update(){
-  $('balance').textContent=balance.toFixed(2);
-  $('mult').textContent=mult.toFixed(2)+'x';
-  $('win').textContent=betPlaced&&playing
-    ?(bet*mult).toFixed(2):'0';
+
+ $('balance').textContent=balance.toFixed(2);
+
+ $('mult').textContent=mult.toFixed(2)+'x';
+
+ $('win').textContent=betPlaced&&playing
+
+  ?(bet*mult).toFixed(2):'0';
+
 }
 
 function scheduleNextRound(){
-  clearTimeout(nextTimer);
-  bettingOpen=true;
-  $('start').disabled=false;
-  $('cash').disabled=true;
-  $('status').textContent='⏳ Следующий раунд через 3 секунды. Можно сделать ставку!';
-  
-  nextTimer=setTimeout(beginRound,3000);
+
+ clearTimeout(nextTimer);
+
+ bettingOpen=true;
+
+ $('start').disabled=false;
+
+ $('cash').disabled=true;
+
+ $('status').textContent=
+
+  '⏳ Новый раунд через 3 секунды. Можно сделать ставку!';
+
+ nextTimer=setTimeout(beginRound,3000);
+
 }
 
 function startGame(){
-  if(!bettingOpen||betPlaced)return;
 
-  let amount=Number($('bet').value);
+ if(!bettingOpen||betPlaced)return;
 
-  if(!Number.isFinite(amount)||amount<=0||amount>balance){
-    $('status').textContent='Недостаточно монет или неверная ставка';
-    return;
-  }
+ let amount=Number($('bet').value);
 
-  bet=amount;
-  balance-=bet;
-  betPlaced=true;
+ if(!Number.isFinite(amount)||amount<=0||amount>balance){
 
-  $('start').disabled=true;
-  $('status').textContent='✅ Ставка принята!';
-  update();
+  $('status').textContent='Недостаточно монет или неверная ставка';
+
+  return;
+
+ }
+
+ bet=amount;
+
+ balance-=bet;
+
+ betPlaced=true;
+
+ $('start').disabled=true;
+
+ $('status').textContent='✅ Ставка принята!';
+
+ update();
+
 }
 
 function beginRound(){
-  bettingOpen=false;
-  playing=true;
-  mult=1;
-  crash=1+Math.random()*7;
-  cashed=false;
 
-  $('start').disabled=true;
-  $('cash').disabled=!betPlaced;
-  $('status').textContent='🚀 Ракета взлетает!';
-  $('rocket').style.bottom='25px';
+ bettingOpen=false;
 
-  clearInterval(timer);
+ playing=true;
 
-  timer=setInterval(()=>{
-    mult+=0.01+mult*0.012;
+ mult=1;
 
-    if(mult>=crash){
-      mult=crash;
-      update();
-      endGame();
-      return;
-    }
+ crash=1+Math.random()*7;
 
-    $('rocket').style.bottom=
-      Math.min(245,(mult-1)*35+25)+'px';
+ points=[{y:1}];
 
-    update();
-  },100);
+ $('start').disabled=true;
+
+ $('cash').disabled=!betPlaced;
+
+ $('status').textContent='🚀 Ракета взлетает!';
+
+ $('rocket').style.bottom='25px';
+
+ drawChart();
+
+ clearInterval(timer);
+
+ timer=setInterval(()=>{
+
+  mult+=0.01+mult*0.012;
+
+  if(mult>=crash){
+
+   mult=crash;
+
+   points.push({y:mult});
+
+   drawChart();
+
+   update();
+
+   endGame();
+
+   return;
+
+  }
+
+  points.push({y:mult});
+
+  $('rocket').style.bottom=
+
+   Math.min(245,(mult-1)*35+25)+'px';
+
+  drawChart();
 
   update();
+
+ },100);
+
+ update();
+
 }
 
 function cashOut(){
-  if(!playing||!betPlaced||cashed)return;
 
-  let payout=bet*mult;
-  balance+=payout;
-  cashed=true;
-  betPlaced=false;
+ if(!playing||!betPlaced)return;
 
-  $('status').textContent=
-    '🎉 Выигрыш: '+payout.toFixed(2)+' монет';
+ let payout=bet*mult;
 
-  $('cash').disabled=true;
-  addHistory('Забрал на '+mult.toFixed(2)+'x');
-  update();
+ balance+=payout;
+
+ betPlaced=false;
+
+ $('status').textContent=
+
+  '🎉 Выигрыш: '+payout.toFixed(2)+' монет';
+
+ $('cash').disabled=true;
+
+ addHistory('🎉 Забрал на '+mult.toFixed(2)+'x');
+
+ update();
+
 }
 
 function endGame(){
-  playing=false;
-  clearInterval(timer);
 
-  $('cash').disabled=true;
+ playing=false;
 
-  if(betPlaced){
-    $('status').textContent='💥 Краш! Ставка проиграна';
-    addHistory('Краш на '+mult.toFixed(2)+'x');
-    betPlaced=false;
-  }else{
-    $('status').textContent='💥 Краш на '+mult.toFixed(2)+'x';
-    addHistory('Краш на '+mult.toFixed(2)+'x');
-  }
+ clearInterval(timer);
 
-  update();
-  scheduleNextRound();
+ $('cash').disabled=true;
+
+ if(betPlaced){
+
+  $('status').textContent='💥 Краш! Ставка проиграна';
+
+  betPlaced=false;
+
+ }else{
+
+  $('status').textContent='💥 Краш на '+mult.toFixed(2)+'x';
+
+ }
+
+ addHistory('💥 Краш на '+mult.toFixed(2)+'x');
+
+ update();
+
+ scheduleNextRound();
+
 }
 
 function addHistory(s){
-  let d=document.createElement('div');
-  d.textContent=s;
-  d.style.padding='9px';
-  $('history').prepend(d);
+
+ let d=document.createElement('div');
+
+ d.textContent=s;
+
+ $('history').prepend(d);
+
 }
 
-// Автоматический запуск первого раунда
+window.addEventListener('resize',resizeCanvas);
+
+resizeCanvas();
+
 scheduleNextRound();
+
 </script>
+
 </body>
+
 </html>
