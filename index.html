@@ -492,6 +492,8 @@ function getAudioContext(){
  return audioContext;
 }
 
+let engineSound=null;
+
 function playSound(type){
  if(!soundEnabled)return;
  const audio=getAudioContext();
@@ -516,8 +518,28 @@ function playSound(type){
  }
 
  if(type==='launch'){
-  tone(180,520,.52,'sawtooth',.055);
-  tone(360,760,.38,'sine',.045,.08);
+  // Мягкий воздушный свист вместо резкого электронного жужжания.
+  const length=Math.floor(audio.sampleRate*.72);
+  const buffer=audio.createBuffer(1,length,audio.sampleRate);
+  const data=buffer.getChannelData(0);
+  for(let i=0;i<length;i++){
+   const fade=1-i/length;
+   data[i]=(Math.random()*2-1)*fade;
+  }
+  const noise=audio.createBufferSource();
+  const filter=audio.createBiquadFilter();
+  const sweep=audio.createGain();
+  filter.type='bandpass';
+  filter.Q.setValueAtTime(.7,now);
+  filter.frequency.setValueAtTime(420,now);
+  filter.frequency.exponentialRampToValueAtTime(1900,now+.55);
+  sweep.gain.setValueAtTime(.0001,now);
+  sweep.gain.linearRampToValueAtTime(.075,now+.12);
+  sweep.gain.exponentialRampToValueAtTime(.0001,now+.72);
+  noise.buffer=buffer;
+  noise.connect(filter);filter.connect(sweep);sweep.connect(master);
+  noise.start(now);noise.stop(now+.73);
+  tone(115,245,.62,'sine',.035);
  }else if(type==='tick'){
   tone(620,880,.13,'sine',.045);
   tone(930,1180,.11,'sine',.025,.07);
@@ -529,8 +551,72 @@ function playSound(type){
  master.gain.setValueAtTime(1,now);
 }
 
+function startEngineSound(){
+ stopEngineSound();
+ if(!soundEnabled)return;
+ const audio=getAudioContext();
+ if(!audio)return;
+ const now=audio.currentTime;
+ const output=audio.createGain();
+ output.gain.setValueAtTime(.0001,now);
+ output.gain.linearRampToValueAtTime(.055,now+.45);
+ output.connect(audio.destination);
+
+ const body=audio.createOscillator();
+ body.type='sawtooth';
+ body.frequency.setValueAtTime(72,now);
+ const bodyFilter=audio.createBiquadFilter();
+ bodyFilter.type='lowpass';
+ bodyFilter.frequency.setValueAtTime(190,now);
+ bodyFilter.Q.value=.7;
+ const bodyGain=audio.createGain();
+ bodyGain.gain.value=.18;
+ body.connect(bodyFilter);bodyFilter.connect(bodyGain);bodyGain.connect(output);
+
+ const air=audio.createOscillator();
+ air.type='triangle';
+ air.frequency.setValueAtTime(155,now);
+ const airFilter=audio.createBiquadFilter();
+ airFilter.type='lowpass';
+ airFilter.frequency.setValueAtTime(520,now);
+ const airGain=audio.createGain();
+ airGain.gain.value=.09;
+ air.connect(airFilter);airFilter.connect(airGain);airGain.connect(output);
+
+ const wobble=audio.createOscillator();
+ wobble.type='sine';wobble.frequency.value=5.2;
+ const wobbleGain=audio.createGain();wobbleGain.gain.value=5;
+ wobble.connect(wobbleGain);wobbleGain.connect(air.frequency);
+
+ body.start(now);air.start(now);wobble.start(now);
+ engineSound={output,body,air,wobble,bodyFilter,airFilter};
+}
+
+function updateEngineSound(value){
+ if(!engineSound||!audioContext)return;
+ const now=audioContext.currentTime;
+ const intensity=Math.max(0,Math.min(1,(value-1)/7));
+ engineSound.body.frequency.setTargetAtTime(72+intensity*34,now,.25);
+ engineSound.air.frequency.setTargetAtTime(155+intensity*100,now,.25);
+ engineSound.bodyFilter.frequency.setTargetAtTime(190+intensity*95,now,.25);
+ engineSound.airFilter.frequency.setTargetAtTime(520+intensity*520,now,.25);
+}
+
+function stopEngineSound(){
+ if(!engineSound||!audioContext)return;
+ const current=engineSound;
+ engineSound=null;
+ const now=audioContext.currentTime;
+ current.output.gain.cancelScheduledValues(now);
+ current.output.gain.setTargetAtTime(.0001,now,.09);
+ setTimeout(()=>{
+  try{current.body.stop();current.air.stop();current.wobble.stop();}catch(e){}
+ },450);
+}
+
 function toggleSound(){
  soundEnabled=!soundEnabled;
+ if(!soundEnabled)stopEngineSound();
  const button=$('sound-toggle');
  button.textContent=soundEnabled?'🔊 ЗВУК ВКЛЮЧЁН':'🔇 ЗВУК ВЫКЛЮЧЕН';
  button.classList.toggle('muted',!soundEnabled);
@@ -650,6 +736,7 @@ function beginRound(){
  $('status').textContent='🚀 Ракета взлетает!';
  lastSoundMilestone=0;
  playSound('launch');
+ startEngineSound();
 
  const rocket=$('rocket');
  rocket.classList.remove('departing','crashing');
@@ -680,6 +767,7 @@ function beginRound(){
   mult=1.8333333333333333*Math.exp(elapsed*0.00012)-0.8333333333333333;
   const progress=Math.min(1,elapsed/flightDuration);
   const x=progress*flightWidth;
+  updateEngineSound(mult);
   const soundMilestones=[1.5,2,3,5,7];
   for(const milestone of soundMilestones){
    if(mult>=milestone&&lastSoundMilestone<milestone){
@@ -735,6 +823,7 @@ function cashOut(){
 
 function animateCrash(){
 
+ stopEngineSound();
  playSound('crash');
  const rocket=$('rocket');
  const {x,y}=rocketPosition;
