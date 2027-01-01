@@ -852,22 +852,29 @@ function animateCrash(){
  gameField.classList.add('crash-impact');
  setTimeout(()=>gameField.classList.remove('crash-impact'),520);
 
- // Ракета красиво продолжает полёт вверх и растворяется вдали.
+ // Ракета гаснет прямо в точке краша, не улетая за границы игрового поля.
  rocket.classList.add('departing');
  rocket.style.transition='none';
  const flightStarted=performance.now();
- const flightDuration=1800;
+ const flightDuration=920;
  function flyAway(now){
   const progress=Math.min(1,(now-flightStarted)/flightDuration);
-  // Плавный разгон и торможение вместо резкого старта.
-  const eased=(1-Math.cos(Math.PI*progress))/2;
-  // Сначала ракета продолжает полёт видимой, затем мягко растворяется.
-  const fadeProgress=Math.max(0,Math.min(1,(progress-.38)/.62));
+  const eased=1-Math.pow(1-progress,2);
+  const fadeProgress=Math.max(0,Math.min(1,(progress-.06)/.94));
   const fade=fadeProgress*fadeProgress*(3-2*fadeProgress);
-  rocket.style.transform=`translate3d(${x+175*eased}px,${y-205*eased}px,0) scale(${1-.38*eased}) rotate(${-10*eased}deg)`;
+  rocket.style.transform=`translate3d(${x+34*eased}px,${y-42*eased}px,0) scale(${1-.24*eased}) rotate(${-9*eased}deg)`;
   rocket.style.opacity=String(1-fade);
   if(progress<1){
    requestAnimationFrame(flyAway);
+  }else{
+   rocket.style.opacity='0';
+   rocket.style.visibility='hidden';
+   rocket.classList.remove('departing');
+   endGame();
+  }
+ }
+ rocket.style.visibility='visible';
+ requestAnimationFrame(flyAway);
   }else{
    rocket.style.opacity='0';
    rocket.classList.remove('departing');
