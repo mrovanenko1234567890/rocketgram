@@ -263,12 +263,10 @@ function drawChart(){
 
  if(points.length<1)return;
 
- // Камера следует за ракетой: сначала ракета разгоняется,
- // затем остаётся в удобной позиции, а график движется влево.
- const anchorX=Math.min(w-42,w*.68);
+ // Не прокручиваем график под ракетой: весь полёт проходит
+ // по игровому полю от нижнего левого к верхнему правому углу.
  const step=1.8;
- const lastPointX=points[points.length-1].x??(points.length-1)*step;
- const offset=Math.max(0,27+lastPointX-anchorX);
+ const offset=0;
 
  // Масштаб плавно отдаляется по мере роста множителя.
  const maxY=8;
@@ -462,6 +460,10 @@ function beginRound(){
  cancelAnimationFrame(timer);
 
  const roundStart=performance.now();
+ // Рассчитываем длительность раунда заранее, чтобы ракета прошла
+ // всё поле, а не зависала на одном месте из-за слежения камеры.
+ const flightDuration=Math.max(250,Math.log((crash+0.8333333333333333)/1.8333333333333333)/0.00012);
+ const flightWidth=Math.max(80,canvas.clientWidth-54);
 
  function animateRound(now){
 
@@ -471,7 +473,8 @@ function beginRound(){
   // погрешности отдельных кадров и зависимости от частоты экрана.
   const elapsed=Math.max(0,now-roundStart);
   mult=1.8333333333333333*Math.exp(elapsed*0.00012)-0.8333333333333333;
-  const x=elapsed*0.108;
+  const progress=Math.min(1,elapsed/flightDuration);
+  const x=progress*flightWidth;
 
   if(mult>=crash){
 
