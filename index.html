@@ -313,15 +313,18 @@ function drawChart(){
  const last=coords[coords.length-1];
  if(crashLineProgress!==null){
   const end={x:w-10,y:12};
-  const control={x:w*.88,y:h*.12};
-  const steps=Math.max(2,Math.ceil(28*crashLineProgress));
+  // Поднимаем траекторию сразу, чтобы она не тянулась низко перед углом.
+  const span=end.x-last.x;
+  const control1={x:last.x+span*.22,y:Math.max(14,last.y-h*.34)};
+  const control2={x:end.x-span*.22,y:Math.max(8,h*.035)};
+  const steps=Math.max(2,Math.ceil(36*crashLineProgress));
   ctx.beginPath();
   ctx.moveTo(last.x,last.y);
   for(let i=1;i<=steps;i++){
    const t=crashLineProgress*i/steps;
    const mt=1-t;
-   const x=mt*mt*last.x+2*mt*t*control.x+t*t*end.x;
-   const y=mt*mt*last.y+2*mt*t*control.y+t*t*end.y;
+   const x=mt*mt*mt*last.x+3*mt*mt*t*control1.x+3*mt*t*t*control2.x+t*t*t*end.x;
+   const y=mt*mt*mt*last.y+3*mt*mt*t*control1.y+3*mt*t*t*control2.y+t*t*t*end.y;
    ctx.lineTo(x,y);
   }
   ctx.strokeStyle='#20e5a0';
