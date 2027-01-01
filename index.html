@@ -569,7 +569,7 @@ function animateCrash(){
  requestAnimationFrame(extendCrashLine);
 
  // Короткий импульс в точке краша подчёркивает момент столкновения.
- const gameField=$('.game');
+ const gameField=document.querySelector('.game');
  gameField.classList.remove('crash-impact');
  void gameField.offsetWidth;
  gameField.classList.add('crash-impact');
