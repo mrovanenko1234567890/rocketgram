@@ -65,7 +65,7 @@ header{
 #rocket{
  position:absolute;
  left:45%;bottom:25px;z-index:2;
- width:76px;height:54px;
+ width:92px;height:54px;
  will-change:left,bottom;
  filter:drop-shadow(0 5px 8px rgba(0,0,0,.35))
         drop-shadow(0 0 8px rgba(255,132,55,.38));
@@ -74,7 +74,7 @@ header{
 
 #rocket svg{display:block;width:100%;height:100%;overflow:visible}
 #rocket .rocket-flame{
- transform-origin:31px 92px;
+ transform-origin:28px 50px;
  animation:giftFlame .13s ease-in-out infinite alternate;
 }
 #rocket .rocket-shine{
@@ -150,36 +150,40 @@ button:disabled{opacity:.4}
 <canvas id="chart"></canvas>
 
 <div id="rocket" aria-label="Ракета RocketX">
-<svg viewBox="0 0 140 100" role="img" aria-hidden="true">
+<svg viewBox="0 0 180 100" role="img" aria-hidden="true">
  <defs>
-  <linearGradient id="rocketBody" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".58" stop-color="#f4f6ff"/><stop offset="1" stop-color="#b9c9ed"/></linearGradient>
-  <linearGradient id="rocketBlue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#35d2ff"/><stop offset=".48" stop-color="#087df0"/><stop offset="1" stop-color="#0647b8"/></linearGradient>
-  <linearGradient id="rocketFire" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff45b"/><stop offset=".48" stop-color="#ffad16"/><stop offset="1" stop-color="#ff4b12"/></linearGradient>
+  <linearGradient id="rocketBody" x1="0" y1="0" x2="0.2" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#f0f4ff"/><stop offset="1" stop-color="#aebedb"/></linearGradient>
+  <linearGradient id="rocketNose" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4af0ff"/><stop offset=".45" stop-color="#08b8ed"/><stop offset="1" stop-color="#0870c9"/></linearGradient>
+  <linearGradient id="rocketDark" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#33445d"/><stop offset="1" stop-color="#101b30"/></linearGradient>
+  <linearGradient id="rocketFire" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#fff76a"/><stop offset=".5" stop-color="#ffad20"/><stop offset="1" stop-color="#ff4b18"/></linearGradient>
  </defs>
- <g transform="translate(35,-5) scale(.72) rotate(54 48 60)">
- <!-- flame, broad and swept back -->
- <path class="rocket-flame" d="M31 77 C20 81 15 91 12 105 C22 101 29 96 33 88 C33 101 43 108 54 100 C51 94 48 87 49 80 C43 76 37 74 31 77Z" fill="url(#rocketFire)" stroke="#ff6818" stroke-width="2.1" stroke-linejoin="round"/>
- <path d="M31 82 C25 90 23 95 21 99 C31 95 36 88 38 81Z" fill="#fff45b"/>
- <!-- large left fin, curved and broad like option 4 -->
- <path d="M35 42 C23 39 12 47 7 61 C4 68 4 73 8 74 C18 70 29 67 42 65 L48 50Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="3.1" stroke-linejoin="round"/>
- <path d="M12 65 C21 56 30 51 39 50" fill="none" stroke="#62dcff" stroke-width="1.7" stroke-linecap="round"/>
- <!-- lower right fin -->
- <path d="M56 62 C68 66 77 78 77 91 C77 98 72 102 68 96 C59 86 53 77 48 69Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="3.1" stroke-linejoin="round"/>
- <!-- main fuselage: fuller center, rounded tail, sharp nose -->
- <path d="M29 75 C29 65 34 53 42 41 C54 24 72 8 84 5 C90 4 94 8 93 15 C91 28 79 46 67 59 C55 72 41 81 33 82 C29 82 27 79 29 75Z" fill="url(#rocketBody)" stroke="#071638" stroke-width="3.4" stroke-linejoin="round"/>
- <!-- blue nose cap with a clear diagonal join -->
- <path d="M59 22 C70 12 81 6 85 5 C91 4 94 8 93 15 C91 27 83 40 75 49 C73 36 67 27 59 22Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="2.9" stroke-linejoin="round"/>
- <path d="M65 19 C74 11 82 8 87 8" fill="none" stroke="#8beaff" stroke-width="2.5" stroke-linecap="round"/>
- <!-- small front stabilizer -->
- <path d="M42 64 C36 73 33 82 36 87 C44 82 50 72 52 63Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="2.9" stroke-linejoin="round"/>
+ <!-- flame -->
+ <path class="rocket-flame" d="M37 39 C23 28 11 31 2 43 C12 41 18 47 7 55 C22 57 29 66 40 57 C34 52 34 46 37 39Z" fill="url(#rocketFire)" stroke="#ff6a20" stroke-width="2.5" stroke-linejoin="round"/>
+ <path d="M34 43 C22 39 17 45 12 50 C23 48 27 54 35 53 C31 49 31 46 34 43Z" fill="#fff45e"/>
+ <!-- upper and lower dark fins -->
+ <path d="M65 31 L48 10 Q44 5 53 5 L91 17 L104 32Z" fill="url(#rocketDark)" stroke="#071426" stroke-width="3.5" stroke-linejoin="round"/>
+ <path d="M54 10 L87 20" fill="none" stroke="#12d7f5" stroke-width="3" stroke-linecap="round"/>
+ <path d="M67 68 L48 89 Q44 94 54 95 L94 81 L105 67Z" fill="url(#rocketDark)" stroke="#071426" stroke-width="3.5" stroke-linejoin="round"/>
+ <path d="M54 90 L88 79" fill="none" stroke="#12d7f5" stroke-width="3" stroke-linecap="round"/>
+ <!-- main body -->
+ <path d="M31 50 C31 31 43 20 64 18 L130 18 C143 18 155 31 169 50 C155 69 143 82 130 82 L64 82 C43 80 31 69 31 50Z" fill="url(#rocketBody)" stroke="#071426" stroke-width="4" stroke-linejoin="round"/>
+ <!-- rear engine collar -->
+ <path d="M34 31 Q25 50 34 69 L46 69 Q40 50 46 31Z" fill="url(#rocketDark)" stroke="#071426" stroke-width="3"/>
+ <path d="M39 34 Q34 50 39 66" fill="none" stroke="#7388a8" stroke-width="2"/>
+ <!-- dark armored nose shoulder -->
+ <path d="M128 19 L145 22 Q158 31 169 50 Q158 69 145 78 L128 81 Q138 50 128 19Z" fill="url(#rocketDark)" stroke="#071426" stroke-width="3"/>
+ <!-- cyan nose cone -->
+ <path d="M145 22 Q157 29 169 50 Q157 71 145 78 Q151 50 145 22Z" fill="url(#rocketNose)" stroke="#071426" stroke-width="3"/>
+ <path d="M151 31 Q160 39 164 49" fill="none" stroke="#a8f8ff" stroke-width="2.5" stroke-linecap="round"/>
  <!-- porthole -->
- <circle cx="63" cy="43" r="10.3" fill="#071638"/>
- <circle cx="63" cy="42" r="7.7" fill="#ed263e" stroke="#ffb5ad" stroke-width="1.1"/>
- <ellipse cx="60.5" cy="39.5" rx="2.7" ry="1.9" fill="#fff"/>
- <path d="M64 47 Q68 47 69 44" fill="none" stroke="#ffb2a5" stroke-width="1.1" stroke-linecap="round"/>
- <!-- glossy body streak -->
- <path d="M32 72 C42 52 58 32 76 17" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" opacity=".9"/>
- </g>
+ <circle cx="91" cy="50" r="15" fill="#101d32" stroke="#071426" stroke-width="3"/>
+ <circle cx="91" cy="50" r="10.5" fill="#087db9" stroke="#16d7f4" stroke-width="2"/>
+ <ellipse cx="87.5" cy="46" rx="3.5" ry="2.5" fill="#eaffff"/>
+ <!-- cyan body accents -->
+ <path d="M51 27 Q76 20 119 25" fill="none" stroke="#fff" stroke-width="3" opacity=".8" stroke-linecap="round"/>
+ <path d="M54 73 Q76 80 118 75" fill="none" stroke="#9eafca" stroke-width="2" opacity=".7" stroke-linecap="round"/>
+ <path d="M61 31 L68 31" stroke="#15d9f4" stroke-width="3" stroke-linecap="round"/>
+ <path d="M61 69 L68 69" stroke="#15d9f4" stroke-width="3" stroke-linecap="round"/>
 </svg>
 </div>
 
@@ -322,8 +326,8 @@ function drawChart(){
  ctx.fillStyle='#52d6ff';
  ctx.fill();
 
- $('rocket').style.left=(last.x-19)+'px';
- $('rocket').style.bottom=(h-last.y-19)+'px';
+ $('rocket').style.left=(last.x-46)+'px';
+ $('rocket').style.bottom=(h-last.y-27)+'px';
 
  ctx.restore();
 }
@@ -404,8 +408,8 @@ function beginRound(){
 
  $('status').textContent='🚀 Ракета взлетает!';
 
- $('rocket').style.left='8px';
-$('rocket').style.bottom='25px';
+ $('rocket').style.left='-19px';
+$('rocket').style.bottom='-8px';
 
  drawChart();
 
