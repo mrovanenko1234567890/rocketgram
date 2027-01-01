@@ -10,6 +10,8 @@
 
 <title>RocketGRAM</title>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
 <style>
 
 *{box-sizing:border-box}
@@ -23,12 +25,24 @@ body{
 }
 
 header{
-
- padding:22px;font-size:27px;font-weight:bold;
-
- color:#52d6ff;letter-spacing:2px
-
+ padding:16px 18px 10px;
+ color:#52d6ff;letter-spacing:2px;
+ display:flex;flex-direction:column;align-items:center;gap:10px;
 }
+.brand{font-size:27px;font-weight:bold}
+#telegram-profile{
+ display:flex;align-items:center;gap:9px;
+ padding:6px 12px;border-radius:22px;
+ background:rgba(27,41,64,.78);border:1px solid #263a5c;
+ color:#c8d8ee;letter-spacing:0;font-size:12px;font-weight:700;
+ min-height:38px;
+}
+#telegram-avatar{
+ width:26px;height:26px;border-radius:50%;object-fit:cover;
+ background:#263a5c;display:none;
+}
+#telegram-avatar.visible{display:block}
+#telegram-profile-name{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .panel{max-width:480px;margin:15px auto;padding:18px}
 
@@ -303,7 +317,13 @@ button:disabled{opacity:.38;box-shadow:none}
 
 <body>
 
-<header>🚀 ROCKETGRAM</header>
+<header>
+ <div class="brand">🚀 ROCKETGRAM</div>
+ <div id="telegram-profile" aria-live="polite">
+  <img id="telegram-avatar" alt="">
+  <span id="telegram-profile-name">Предпросмотр в браузере</span>
+ </div>
+</header>
 
 <div class="panel">
 
@@ -452,6 +472,34 @@ let crashLineProgress=null;
 let rocketPosition={x:-19,y:8};
 
 const $=id=>document.getElementById(id);
+
+function initTelegramWebApp(){
+ const profileName=$('telegram-profile-name');
+ const avatar=$('telegram-avatar');
+ const tg=window.Telegram&&window.Telegram.WebApp;
+ if(!tg){
+  profileName.textContent='Предпросмотр в браузере';
+  return;
+ }
+ try{
+  tg.ready();
+  tg.expand();
+  const user=tg.initDataUnsafe&&tg.initDataUnsafe.user;
+  if(!user){
+   profileName.textContent='Откройте через Telegram';
+   return;
+  }
+  const fullName=[user.first_name,user.last_name].filter(Boolean).join(' ').trim();
+  profileName.textContent=fullName|| (user.username?'@'+user.username:'Игрок Telegram');
+  if(user.photo_url){
+   avatar.src=user.photo_url;
+   avatar.alt='Аватар '+profileName.textContent;
+   avatar.classList.add('visible');
+  }
+ }catch(error){
+  profileName.textContent='Telegram WebApp';
+ }
+}
 
 const canvas=$('chart');
 
@@ -1065,6 +1113,8 @@ function addHistory(value){
 window.addEventListener('resize',resizeCanvas);
 
 resizeCanvas();
+
+initTelegramWebApp();
 
 scheduleNextRound();
 
