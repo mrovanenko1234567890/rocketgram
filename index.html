@@ -190,6 +190,14 @@ button:disabled{opacity:.38;box-shadow:none}
  50%{box-shadow:0 0 22px rgba(30,220,140,.34)}
 }
 #win{color:#65e6a4;font-variant-numeric:tabular-nums}
+#sound-toggle{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ width:auto;min-height:36px;padding:8px 13px;margin:2px auto 8px;
+ background:#17263d;border:1px solid #344d70;box-shadow:none;
+ color:#a9c5e8;font-size:12px;border-radius:20px;
+}
+#sound-toggle.muted{color:#8290a5;opacity:.8}
+
 
 .info{
 
@@ -266,6 +274,8 @@ button:disabled{opacity:.38;box-shadow:none}
 
 <div id="status">Готов к полёту?</div>
 
+<button id="sound-toggle" type="button" onclick="toggleSound()">🔊 ЗВУК ВКЛЮЧЁН</button>
+
 <input id="bet" type="number" value="100" min="1"
 
 placeholder="Размер ставки">
@@ -308,6 +318,7 @@ let balance=1000,bet=0,mult=1,crash=0,timer=null;
 let playing=false,betPlaced=false;
 
 let bettingOpen=false,nextTimer=null,countdownInterval=null,countdownValue=3;
+let soundEnabled=true,audioContext=null,lastSoundMilestone=0;
 
 let points=[];
 let crashLineProgress=null;
@@ -473,6 +484,63 @@ function drawChart(){
  ctx.restore();
 }
 
+function getAudioContext(){
+ const AudioCtor=window.AudioContext||window.webkitAudioContext;
+ if(!AudioCtor)return null;
+ if(!audioContext)audioContext=new AudioCtor();
+ if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+ return audioContext;
+}
+
+function playSound(type){
+ if(!soundEnabled)return;
+ const audio=getAudioContext();
+ if(!audio)return;
+ const now=audio.currentTime;
+ const master=audio.createGain();
+ master.gain.setValueAtTime(.0001,now);
+ master.connect(audio.destination);
+
+ function tone(startFreq,endFreq,duration,wave='sine',volume=.12,delay=0){
+  const osc=audio.createOscillator();
+  const gain=audio.createGain();
+  const start=now+delay;
+  osc.type=wave;
+  osc.frequency.setValueAtTime(startFreq,start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1,endFreq),start+duration);
+  gain.gain.setValueAtTime(.0001,start);
+  gain.gain.exponentialRampToValueAtTime(volume,start+.018);
+  gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  osc.connect(gain);gain.connect(master);
+  osc.start(start);osc.stop(start+duration+.03);
+ }
+
+ if(type==='launch'){
+  tone(180,520,.52,'sawtooth',.055);
+  tone(360,760,.38,'sine',.045,.08);
+ }else if(type==='tick'){
+  tone(620,880,.13,'sine',.045);
+  tone(930,1180,.11,'sine',.025,.07);
+ }else if(type==='crash'){
+  tone(260,62,.62,'triangle',.15);
+  tone(115,38,.78,'sawtooth',.075,.04);
+  tone(520,150,.28,'sine',.07);
+ }
+ master.gain.setValueAtTime(1,now);
+}
+
+function toggleSound(){
+ soundEnabled=!soundEnabled;
+ const button=$('sound-toggle');
+ button.textContent=soundEnabled?'🔊 ЗВУК ВКЛЮЧЁН':'🔇 ЗВУК ВЫКЛЮЧЕН';
+ button.classList.toggle('muted',!soundEnabled);
+ if(soundEnabled)playSound('tick');
+}
+
+document.addEventListener('pointerdown',()=>{
+ if(soundEnabled)getAudioContext();
+},{once:true,passive:true});
+
 function update(){
 
  $('balance').textContent=balance.toFixed(2);
@@ -580,6 +648,8 @@ function beginRound(){
  $('cash').disabled=!betPlaced;
 
  $('status').textContent='🚀 Ракета взлетает!';
+ lastSoundMilestone=0;
+ playSound('launch');
 
  const rocket=$('rocket');
  rocket.classList.remove('departing','crashing');
@@ -610,6 +680,13 @@ function beginRound(){
   mult=1.8333333333333333*Math.exp(elapsed*0.00012)-0.8333333333333333;
   const progress=Math.min(1,elapsed/flightDuration);
   const x=progress*flightWidth;
+  const soundMilestones=[1.5,2,3,5,7];
+  for(const milestone of soundMilestones){
+   if(mult>=milestone&&lastSoundMilestone<milestone){
+    lastSoundMilestone=milestone;
+    playSound('tick');
+   }
+  }
 
   if(mult>=crash){
 
@@ -658,6 +735,7 @@ function cashOut(){
 
 function animateCrash(){
 
+ playSound('crash');
  const rocket=$('rocket');
  const {x,y}=rocketPosition;
 
