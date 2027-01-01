@@ -577,16 +577,23 @@ function animateCrash(){
 
  // Ракета красиво продолжает полёт вверх и растворяется вдали.
  rocket.classList.add('departing');
- rocket.style.transform=`translate3d(${x+155}px,${y-185}px,0) scale(.48) rotate(-12deg)`;
- rocket.style.opacity='0';
-
- setTimeout(()=>{
-  rocket.classList.remove('departing');
-  rocket.style.transition='';
-  rocket.style.transform='';
-  rocket.style.opacity='0';
-  endGame();
- },1250);
+ rocket.style.transition='none';
+ const flightStarted=performance.now();
+ const flightDuration=1100;
+ function flyAway(now){
+  const progress=Math.min(1,(now-flightStarted)/flightDuration);
+  const eased=1-Math.pow(1-progress,2.2);
+  rocket.style.transform=`translate3d(${x+155*eased}px,${y-185*eased}px,0) scale(${1-.52*eased}) rotate(${-12*eased}deg)`;
+  rocket.style.opacity=String(1-eased);
+  if(progress<1){
+   requestAnimationFrame(flyAway);
+  }else{
+   rocket.style.opacity='0';
+   rocket.classList.remove('departing');
+   endGame();
+  }
+ } 
+ requestAnimationFrame(flyAway);
 }
 
 function endGame(){
