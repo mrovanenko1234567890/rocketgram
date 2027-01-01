@@ -835,8 +835,7 @@ function animateCrash(){
  const rocket=$('rocket');
  const {x,y}=rocketPosition;
 
- // Зелёная траектория одновременно продолжается к тому же углу,
- // куда улетает ракета.
+ // Продолжаем зелёную линию к точке завершения раунда.
  crashLineProgress=0;
  const lineStarted=performance.now();
  function extendCrashLine(now){
@@ -846,27 +845,28 @@ function animateCrash(){
  }
  requestAnimationFrame(extendCrashLine);
 
- // Короткий импульс в точке краша подчёркивает момент столкновения.
+ // Короткая вспышка в момент столкновения.
  const gameField=document.querySelector('.game');
  gameField.classList.remove('crash-impact');
  void gameField.offsetWidth;
  gameField.classList.add('crash-impact');
  setTimeout(()=>gameField.classList.remove('crash-impact'),520);
 
- // Ракета гаснет прямо в точке краша, не улетая за границы игрового поля.
+ // Небольшой импульс и растворение ракеты внутри игрового поля.
  rocket.classList.add('departing');
  rocket.style.transition='none';
+ rocket.style.visibility='visible';
  const flightStarted=performance.now();
- const flightDuration=920;
- function flyAway(now){
+ const flightDuration=850;
+ function fadeAtCrash(now){
   const progress=Math.min(1,(now-flightStarted)/flightDuration);
   const eased=1-Math.pow(1-progress,2);
-  const fadeProgress=Math.max(0,Math.min(1,(progress-.06)/.94));
+  const fadeProgress=Math.max(0,Math.min(1,progress/.82));
   const fade=fadeProgress*fadeProgress*(3-2*fadeProgress);
-  rocket.style.transform=`translate3d(${x+34*eased}px,${y-42*eased}px,0) scale(${1-.24*eased}) rotate(${-9*eased}deg)`;
+  rocket.style.transform=`translate3d(${x+18*eased}px,${y-22*eased}px,0) scale(${1-.16*eased}) rotate(${-7*eased}deg)`;
   rocket.style.opacity=String(1-fade);
   if(progress<1){
-   requestAnimationFrame(flyAway);
+   requestAnimationFrame(fadeAtCrash);
   }else{
    rocket.style.opacity='0';
    rocket.style.visibility='hidden';
@@ -874,15 +874,7 @@ function animateCrash(){
    endGame();
   }
  }
- rocket.style.visibility='visible';
- requestAnimationFrame(flyAway);
-  }else{
-   rocket.style.opacity='0';
-   rocket.classList.remove('departing');
-   endGame();
-  }
- } 
- requestAnimationFrame(flyAway);
+ requestAnimationFrame(fadeAtCrash);
 }
 
 function endGame(){
