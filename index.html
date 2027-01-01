@@ -268,7 +268,8 @@ function drawChart(){
  // затем остаётся в удобной позиции, а график движется влево.
  const anchorX=Math.min(w-42,w*.68);
  const step=1.8;
- const offset=Math.max(0,27+(points.length-1)*step-anchorX);
+ const lastPointX=points[points.length-1].x??(points.length-1)*step;
+ const offset=Math.max(0,27+lastPointX-anchorX);
 
  // Масштаб плавно отдаляется по мере роста множителя.
  const maxY=8;
@@ -277,7 +278,7 @@ function drawChart(){
  const chartHeight=chartBottom-chartTop;
 
  const coords=points.map((p,i)=>({
-  x:27+i*step-offset,
+  x:27+(p.x??i*step)-offset,
   y:chartBottom-((p.y-1)/(maxY-1))*chartHeight
  }));
 
@@ -431,7 +432,7 @@ function beginRound(){
 
  crash=1+Math.random()*7;
 
- points=[{y:1}];
+ points=[{y:1,x:0}];
  crashLineProgress=null;
 
  $('start').disabled=true;
@@ -454,28 +455,34 @@ function beginRound(){
  cancelAnimationFrame(timer);
 
  let lastFrame=performance.now();
+ const roundStart=lastFrame;
 
  function animateRound(now){
 
   if(!playing)return;
 
-  // Движение по реальному времени сглаживает неравномерные кадры.
+  // Скорость считается по времени, а не по количеству кадров:
+  // на 30, 60 и 120 Гц ракета летит с одинаковой скоростью.
   const delta=Math.min(now-lastFrame,50);
   lastFrame=now;
 
   mult+=(0.01+mult*0.012)*(delta/30)*0.3;
 
+  // Координата X тоже привязана ко времени — график не ускоряется
+  // и не замедляется при изменении частоты кадров.
+  const x=(now-roundStart)*0.108;
+
   if(mult>=crash){
 
    mult=crash;
-   points.push({y:mult});
+   points.push({y:mult,x});
    drawChart();
    update();
    animateCrash();
    return;
   }
 
-  points.push({y:mult});
+  points.push({y:mult,x});
   drawChart();
   update();
 
