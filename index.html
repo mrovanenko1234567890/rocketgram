@@ -85,10 +85,10 @@ header{
  transition:left .46s cubic-bezier(.2,.7,.25,1),bottom .46s cubic-bezier(.2,.7,.25,1),opacity .38s ease;
 }
 #rocket::before{
- content:"";position:absolute;z-index:-1;left:-72%;top:43%;
- width:88%;height:15%;border-radius:100%;
- background:linear-gradient(90deg,transparent,rgba(65,205,255,.12) 18%,rgba(65,205,255,.9) 100%);
- filter:blur(5px);opacity:.75;transform:rotate(-32deg);
+ content:"";position:absolute;z-index:-1;left:-76%;top:62%;
+ width:92%;height:11%;border-radius:100%;
+ background:linear-gradient(90deg,transparent 0%,rgba(65,205,255,.10) 24%,rgba(65,205,255,.48) 72%,rgba(65,205,255,.82) 100%);
+ filter:blur(4px);opacity:.72;transform:rotate(-32deg);
 }
 #rocket.departing{
  transition:left 1.12s cubic-bezier(.16,.72,.18,1),
@@ -217,6 +217,7 @@ let playing=false,betPlaced=false;
 let bettingOpen=false,nextTimer=null;
 
 let points=[];
+let crashLineProgress=null;
 
 const $=id=>document.getElementById(id);
 
@@ -308,15 +309,38 @@ function drawChart(){
  ctx.stroke();
  ctx.shadowBlur=0;
 
- // Последняя точка и ракета
+ // Продолжение зелёной траектории в верхний правый угол при краше.
  const last=coords[coords.length-1];
+ if(crashLineProgress!==null){
+  const end={x:w-10,y:12};
+  const control={x:w*.88,y:h*.12};
+  const steps=Math.max(2,Math.ceil(28*crashLineProgress));
+  ctx.beginPath();
+  ctx.moveTo(last.x,last.y);
+  for(let i=1;i<=steps;i++){
+   const t=crashLineProgress*i/steps;
+   const mt=1-t;
+   const x=mt*mt*last.x+2*mt*t*control.x+t*t*end.x;
+   const y=mt*mt*last.y+2*mt*t*control.y+t*t*end.y;
+   ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle='#20e5a0';
+  ctx.lineWidth=3;
+  ctx.shadowColor='#20e5a0';
+  ctx.shadowBlur=12;
+  ctx.stroke();
+  ctx.shadowBlur=0;
+ }
  ctx.beginPath();
  ctx.arc(last.x,last.y,5,0,Math.PI*2);
  ctx.fillStyle='#52d6ff';
  ctx.fill();
 
- $('rocket').style.left=(last.x-46)+'px';
- $('rocket').style.bottom=(h-last.y-27)+'px';
+ const rocket=$('rocket');
+ if(!rocket.classList.contains('departing')){
+  rocket.style.left=(last.x-46)+'px';
+  rocket.style.bottom=(h-last.y-27)+'px';
+ }
 
  ctx.restore();
 }
@@ -390,6 +414,7 @@ function beginRound(){
  crash=1+Math.random()*7;
 
  points=[{y:1}];
+ crashLineProgress=null;
 
  $('start').disabled=true;
 
@@ -472,6 +497,17 @@ function animateCrash(){
  const rocket=$('rocket');
  const left=parseFloat(rocket.style.left)||0;
  const bottom=parseFloat(rocket.style.bottom)||0;
+
+ // Зелёная траектория одновременно продолжается к тому же углу,
+ // куда улетает ракета.
+ crashLineProgress=0;
+ const lineStarted=performance.now();
+ function extendCrashLine(now){
+  crashLineProgress=Math.min(1,(now-lineStarted)/1120);
+  drawChart();
+  if(crashLineProgress<1)requestAnimationFrame(extendCrashLine);
+ }
+ requestAnimationFrame(extendCrashLine);
 
  // Ракета красиво продолжает полёт вверх и растворяется вдали.
  rocket.classList.add('departing');
