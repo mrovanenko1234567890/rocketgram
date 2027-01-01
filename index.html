@@ -288,21 +288,32 @@ function drawChart(){
  ctx.rect(0,0,w,h);
  ctx.clip();
 
- // Заливка под траекторией
+ // Плавная кривая через середины соседних точек.
+ function traceSmoothPath(list){
+  if(!list.length)return;
+  ctx.moveTo(list[0].x,list[0].y);
+  if(list.length===2){ctx.lineTo(list[1].x,list[1].y);return;}
+  for(let i=1;i<list.length-1;i++){
+   const mx=(list[i].x+list[i+1].x)/2;
+   const my=(list[i].y+list[i+1].y)/2;
+   ctx.quadraticCurveTo(list[i].x,list[i].y,mx,my);
+  }
+  const last=list[list.length-1];
+  ctx.lineTo(last.x,last.y);
+ }
+
+ // Заливка повторяет ту же плавную кривую.
  ctx.beginPath();
  ctx.moveTo(coords[0].x,chartBottom);
- coords.forEach(p=>ctx.lineTo(p.x,p.y));
+ ctx.lineTo(coords[0].x,coords[0].y);
+ traceSmoothPath(coords);
  ctx.lineTo(coords[coords.length-1].x,chartBottom);
  ctx.closePath();
  ctx.fillStyle='rgba(25,210,160,.12)';
  ctx.fill();
 
- // Светящаяся траектория
  ctx.beginPath();
- coords.forEach((p,i)=>{
-  if(i===0)ctx.moveTo(p.x,p.y);
-  else ctx.lineTo(p.x,p.y);
- });
+ traceSmoothPath(coords);
  ctx.strokeStyle='#20e5a0';
  ctx.lineWidth=3;
  ctx.shadowColor='#20e5a0';
@@ -339,10 +350,7 @@ function drawChart(){
   ctx.fill();
 
   ctx.beginPath();
-  extension.forEach((p,i)=>{
-   if(i===0)ctx.moveTo(p.x,p.y);
-   else ctx.lineTo(p.x,p.y);
-  });
+  traceSmoothPath(extension);
   ctx.strokeStyle='#20e5a0';
   ctx.lineWidth=3;
   ctx.shadowColor='#20e5a0';
@@ -454,23 +462,17 @@ function beginRound(){
 
  cancelAnimationFrame(timer);
 
- let lastFrame=performance.now();
- const roundStart=lastFrame;
+ const roundStart=performance.now();
 
  function animateRound(now){
 
   if(!playing)return;
 
-  // Скорость считается по времени, а не по количеству кадров:
-  // на 30, 60 и 120 Гц ракета летит с одинаковой скоростью.
-  const delta=Math.min(now-lastFrame,50);
-  lastFrame=now;
-
-  mult+=(0.01+mult*0.012)*(delta/30)*0.3;
-
-  // Координата X тоже привязана ко времени — график не ускоряется
-  // и не замедляется при изменении частоты кадров.
-  const x=(now-roundStart)*0.108;
+  // Положение рассчитывается от общего времени раунда, без накопления
+  // погрешности отдельных кадров и зависимости от частоты экрана.
+  const elapsed=Math.max(0,now-roundStart);
+  mult=1.8333333333333333*Math.exp(elapsed*0.00012)-0.8333333333333333;
+  const x=elapsed*0.108;
 
   if(mult>=crash){
 
