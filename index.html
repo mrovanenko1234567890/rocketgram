@@ -44,6 +44,28 @@ header{
 
 }
 
+
+.game.crash-impact{animation:crashShake .38s ease-out}
+.game.crash-impact::after{
+ content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
+ background:radial-gradient(circle at 92% 9%,
+  rgba(255,255,255,.95) 0%,rgba(255,183,92,.62) 5%,
+  rgba(255,100,65,.22) 17%,transparent 38%);
+ animation:crashFlash .48s ease-out forwards;
+}
+@keyframes crashShake{
+ 0%,100%{transform:translate3d(0,0,0)}
+ 18%{transform:translate3d(-3px,1px,0)}
+ 38%{transform:translate3d(3px,-1px,0)}
+ 58%{transform:translate3d(-2px,0,0)}
+ 78%{transform:translate3d(1px,0,0)}
+}
+@keyframes crashFlash{
+ 0%{opacity:0}
+ 12%{opacity:1}
+ 100%{opacity:0}
+}
+
 #mult{
 
  position:absolute;top:24px;width:100%;
@@ -545,6 +567,13 @@ function animateCrash(){
   if(crashLineProgress<1)requestAnimationFrame(extendCrashLine);
  }
  requestAnimationFrame(extendCrashLine);
+
+ // Короткий импульс в точке краша подчёркивает момент столкновения.
+ const gameField=$('.game');
+ gameField.classList.remove('crash-impact');
+ void gameField.offsetWidth;
+ gameField.classList.add('crash-impact');
+ setTimeout(()=>gameField.classList.remove('crash-impact'),520);
 
  // Ракета красиво продолжает полёт вверх и растворяется вдали.
  rocket.classList.add('departing');
