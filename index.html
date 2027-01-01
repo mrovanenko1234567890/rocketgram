@@ -274,10 +274,19 @@ function drawChart(){
  const chartTop=72;
  const chartHeight=chartBottom-chartTop;
 
- const coords=points.map((p,i)=>({
-  x:27+(p.x??i*step)-offset,
-  y:chartBottom-((p.y-1)/(maxY-1))*chartHeight
- }));
+ // Выраженная дуга разгона: в начале линия идёт положе,
+ // затем заметно ускоряется вверх, сохраняя конечную высоту краша.
+ const finalRise=Math.max(0,Math.min(1,(crash-1)/(maxY-1)));
+ const flightWidth=Math.max(80,w-54);
+ const coords=points.map((p,i)=>{
+  const pointX=p.x??i*step;
+  const progress=Math.max(0,Math.min(1,pointX/flightWidth));
+  const curvedRise=finalRise*Math.pow(progress,1.8);
+  return {
+   x:27+pointX-offset,
+   y:chartBottom-curvedRise*chartHeight
+  };
+ });
 
  // Не даём линии и заливке выходить за границы игрового поля.
  ctx.save();
