@@ -318,15 +318,30 @@ function drawChart(){
   const control1={x:last.x+span*.22,y:Math.max(14,last.y-h*.34)};
   const control2={x:end.x-span*.22,y:Math.max(8,h*.035)};
   const steps=Math.max(2,Math.ceil(36*crashLineProgress));
-  ctx.beginPath();
-  ctx.moveTo(last.x,last.y);
-  for(let i=1;i<=steps;i++){
+  const extension=[];
+  for(let i=0;i<=steps;i++){
    const t=crashLineProgress*i/steps;
    const mt=1-t;
    const x=mt*mt*mt*last.x+3*mt*mt*t*control1.x+3*mt*t*t*control2.x+t*t*t*end.x;
    const y=mt*mt*mt*last.y+3*mt*mt*t*control1.y+3*mt*t*t*control2.y+t*t*t*end.y;
-   ctx.lineTo(x,y);
+   extension.push({x,y});
   }
+
+  // Продлеваем и зелёную заливку под новой частью траектории.
+  ctx.beginPath();
+  ctx.moveTo(last.x,chartBottom);
+  ctx.lineTo(last.x,last.y);
+  extension.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));
+  ctx.lineTo(extension[extension.length-1].x,chartBottom);
+  ctx.closePath();
+  ctx.fillStyle='rgba(25,210,160,.20)';
+  ctx.fill();
+
+  ctx.beginPath();
+  extension.forEach((p,i)=>{
+   if(i===0)ctx.moveTo(p.x,p.y);
+   else ctx.lineTo(p.x,p.y);
+  });
   ctx.strokeStyle='#20e5a0';
   ctx.lineWidth=3;
   ctx.shadowColor='#20e5a0';
