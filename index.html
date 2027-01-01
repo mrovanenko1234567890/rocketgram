@@ -68,7 +68,7 @@ header{
 
  left:45%;bottom:25px;z-index:2;
 
- transition:left .1s linear,bottom .1s linear
+ transition:left .16s linear,bottom .16s linear
 
 }
 
@@ -229,7 +229,7 @@ function drawChart(){
 
  // Масштаб плавно отдаляется по мере роста множителя.
  const currentY=points[points.length-1].y;
- const maxY=Math.max(2,currentY*1.35);
+ const maxY=Math.max(2,currentY*1.8);
  const chartBottom=h-44;
  const chartTop=72;
  const chartHeight=chartBottom-chartTop;
