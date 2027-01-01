@@ -152,30 +152,32 @@ button:disabled{opacity:.4}
 <div id="rocket" aria-label="Ракета RocketX">
 <svg viewBox="0 0 96 96" role="img" aria-hidden="true">
  <defs>
-  <linearGradient id="rocketBody" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".58" stop-color="#f2f5ff"/><stop offset="1" stop-color="#b9c9e8"/></linearGradient>
-  <linearGradient id="rocketBlue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#29c5ff"/><stop offset=".48" stop-color="#087cf0"/><stop offset="1" stop-color="#0647b8"/></linearGradient>
+  <linearGradient id="rocketBody" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".62" stop-color="#f2f5ff"/><stop offset="1" stop-color="#b9c9e8"/></linearGradient>
+  <linearGradient id="rocketBlue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#35d0ff"/><stop offset=".45" stop-color="#087df0"/><stop offset="1" stop-color="#0647b8"/></linearGradient>
   <linearGradient id="rocketFire" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff65b"/><stop offset=".48" stop-color="#ffad16"/><stop offset="1" stop-color="#ff4b12"/></linearGradient>
-  <linearGradient id="rocketWindow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff6868"/><stop offset="1" stop-color="#d90f35"/></linearGradient>
+  <linearGradient id="rocketWindow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff7770"/><stop offset="1" stop-color="#e20d35"/></linearGradient>
  </defs>
- <!-- flame behind the fins -->
- <path class="rocket-flame" d="M25 67 C12 78 17 89 9 95 C29 91 37 83 39 73 C45 85 54 84 59 76 C53 72 46 66 40 61Z" fill="url(#rocketFire)" stroke="#ff6a16" stroke-width="2.2" stroke-linejoin="round"/>
+ <!-- flame -->
+ <path class="rocket-flame" d="M25 67 C16 76 17 87 9 95 C27 91 37 82 39 72 C46 85 55 84 60 76 C52 72 46 66 40 61Z" fill="url(#rocketFire)" stroke="#ff6818" stroke-width="2.1" stroke-linejoin="round"/>
  <path d="M27 72 Q22 82 20 86 Q32 80 36 70Z" fill="#fff45b"/>
- <!-- rear fins, bold cartoon outline -->
- <path d="M31 55 C18 53 9 63 5 82 C18 77 29 73 39 66Z" fill="url(#rocketBlue)" stroke="#071a4b" stroke-width="3.2" stroke-linejoin="round"/>
- <path d="M45 66 C57 73 59 87 49 95 C39 87 35 78 35 68Z" fill="url(#rocketBlue)" stroke="#071a4b" stroke-width="3.2" stroke-linejoin="round"/>
- <!-- main white rocket body -->
- <path d="M19 72 C24 50 45 21 70 7 C78 2 88 4 91 12 C94 20 88 31 82 40 C65 63 42 79 25 82 C19 83 16 79 19 72Z" fill="url(#rocketBody)" stroke="#071a4b" stroke-width="3.8" stroke-linejoin="round"/>
- <!-- blue pointed nose -->
- <path d="M70 7 C78 2 88 4 91 12 C94 20 88 31 82 40 C78 29 69 20 57 16 C62 12 66 9 70 7Z" fill="url(#rocketBlue)" stroke="#071a4b" stroke-width="3.1" stroke-linejoin="round"/>
- <path d="M72 9 Q83 4 87 13" fill="none" stroke="#75e4ff" stroke-width="2.8" stroke-linecap="round"/>
- <!-- small forward stabilizer -->
- <path d="M35 68 C31 77 27 86 31 91 C40 84 44 75 44 67Z" fill="url(#rocketBlue)" stroke="#071a4b" stroke-width="3" stroke-linejoin="round"/>
- <!-- red porthole -->
- <circle cx="59" cy="43" r="10.2" fill="#071a4b"/>
- <circle cx="59" cy="42" r="7.7" fill="url(#rocketWindow)" stroke="#ffb0aa" stroke-width="1.2"/>
- <ellipse cx="56.5" cy="39.5" rx="2.6" ry="1.7" fill="#ffffff"/>
+ <!-- broad curved rear fin -->
+ <path d="M29 48 C15 46 8 57 5 77 C17 73 28 69 39 62Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="3.5" stroke-linejoin="round"/>
+ <!-- lower rear fin -->
+ <path d="M48 64 C61 70 66 84 57 94 C47 88 42 78 41 68Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="3.5" stroke-linejoin="round"/>
+ <!-- rounded white fuselage -->
+ <path d="M18 72 C21 55 34 34 49 21 C62 10 76 4 84 5 C90 5 93 10 92 17 C90 29 78 47 64 60 C50 73 34 81 24 82 C18 82 15 78 18 72Z" fill="url(#rocketBody)" stroke="#071638" stroke-width="3.7" stroke-linejoin="round"/>
+ <!-- bright blue pointed nose cap -->
+ <path d="M60 14 C70 7 80 4 85 5 C91 5 93 10 92 17 C90 27 82 39 75 46 C73 33 67 22 60 14Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="3.1" stroke-linejoin="round"/>
+ <path d="M67 12 Q79 5 85 8" fill="none" stroke="#8beaff" stroke-width="2.8" stroke-linecap="round"/>
+ <!-- small forward blue fin -->
+ <path d="M36 65 C29 75 26 85 31 91 C40 85 45 75 45 65Z" fill="url(#rocketBlue)" stroke="#071638" stroke-width="3.1" stroke-linejoin="round"/>
+ <!-- glossy red porthole -->
+ <circle cx="60" cy="43" r="10.5" fill="#071638"/>
+ <circle cx="60" cy="42" r="7.9" fill="url(#rocketWindow)" stroke="#ffb5ad" stroke-width="1.2"/>
+ <ellipse cx="57" cy="39.5" rx="2.7" ry="1.8" fill="#ffffff"/>
+ <path d="M62 47 Q66 47 67 44" fill="none" stroke="#ffb2a5" stroke-width="1.1" stroke-linecap="round" opacity=".8"/>
  <!-- body shine -->
- <path d="M25 68 C37 45 54 25 72 14" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+ <path d="M23 69 C34 46 52 26 70 15" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".9"/>
 </svg>
 </div>
 
