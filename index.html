@@ -163,12 +163,33 @@ input,button{
 }
 
 input{background:#1b2940;color:white}
-
-button{background:#168eea;color:white;font-weight:bold}
-
-button:disabled{opacity:.4}
-
-#cash{background:#16a36b}
+button{
+ background:linear-gradient(135deg,#168eea,#176bc5);
+ color:white;font-weight:800;border:1px solid rgba(120,190,255,.28);
+ border-radius:12px;padding:14px 16px;min-height:48px;
+ box-shadow:0 5px 16px rgba(10,110,210,.16);
+ transition:transform .16s ease,filter .16s ease,opacity .16s ease;
+}
+button:active:not(:disabled){transform:scale(.97);filter:brightness(1.12)}
+button:disabled{opacity:.38;box-shadow:none}
+#bet{width:100%;padding:14px;border:1px solid #314967;border-radius:12px;font-size:18px;margin:6px 0 10px}
+#quick-bets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}
+#quick-bets button{
+ min-height:40px;padding:9px 5px;font-size:14px;
+ background:#1b2940;border:1px solid #344d70;box-shadow:none;
+}
+#quick-bets button.selected{
+ background:rgba(22,142,234,.22);border-color:#52d6ff;
+ color:#8be4ff;box-shadow:inset 0 0 0 1px rgba(82,214,255,.15);
+}
+#start,#cash{width:100%;margin:5px 0}
+#cash{background:linear-gradient(135deg,#19bd7b,#0d8c59);border-color:rgba(113,255,190,.35)}
+#cash:not(:disabled){animation:cashReady 1.5s ease-in-out infinite}
+@keyframes cashReady{
+ 0%,100%{box-shadow:0 0 0 rgba(30,220,140,0)}
+ 50%{box-shadow:0 0 22px rgba(30,220,140,.34)}
+}
+#win{color:#65e6a4;font-variant-numeric:tabular-nums}
 
 .info{
 
@@ -248,6 +269,13 @@ button:disabled{opacity:.4}
 <input id="bet" type="number" value="100" min="1"
 
 placeholder="Размер ставки">
+
+<div id="quick-bets" aria-label="Быстрый выбор ставки">
+ <button type="button" onclick="chooseBet(50)">50</button>
+ <button type="button" class="selected" onclick="chooseBet(100)">100</button>
+ <button type="button" onclick="chooseBet(250)">250</button>
+ <button type="button" onclick="chooseBet(500)">500</button>
+</div>
 
 <button id="start" onclick="startGame()">
 
@@ -452,9 +480,24 @@ function update(){
  $('mult').textContent=mult.toFixed(2)+'x';
 
  $('win').textContent=betPlaced&&playing
-
   ?(bet*mult).toFixed(2):'0';
 
+ const quickButtons=$('quick-bets').querySelectorAll('button');
+ quickButtons.forEach(button=>{
+  const amount=Number(button.textContent);
+  button.classList.toggle('selected',amount===Number($('bet').value));
+  button.disabled=!bettingOpen||betPlaced;
+ });
+
+ $('start').disabled=!bettingOpen||betPlaced;
+ $('cash').disabled=!playing||!betPlaced;
+
+}
+
+function chooseBet(amount){
+ if(!bettingOpen||betPlaced)return;
+ $('bet').value=String(amount);
+ update();
 }
 
 function scheduleNextRound(){
