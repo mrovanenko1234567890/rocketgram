@@ -152,53 +152,47 @@ button:disabled{opacity:.4}
 <div id="rocket" aria-label="Ракета RocketX">
 <svg viewBox="0 0 96 96" role="img" aria-hidden="true">
  <defs>
-  <linearGradient id="rocketHull" x1="20%" y1="8%" x2="78%" y2="94%">
-   <stop stop-color="#ffffff"/>
-   <stop offset=".18" stop-color="#e8f7ff"/>
-   <stop offset=".42" stop-color="#91d9ff"/>
-   <stop offset=".72" stop-color="#399be8"/>
-   <stop offset="1" stop-color="#1553a4"/>
+  <linearGradient id="rocketSilver" x1="18%" y1="8%" x2="83%" y2="94%">
+   <stop stop-color="#ffffff"/><stop offset=".25" stop-color="#eef3f8"/><stop offset=".55" stop-color="#aebdca"/><stop offset=".78" stop-color="#f8fbff"/><stop offset="1" stop-color="#7c8e9f"/>
   </linearGradient>
-  <linearGradient id="rocketNose" x1="0" y1="0" x2="1" y2="1">
-   <stop stop-color="#fff"/><stop offset=".48" stop-color="#d9f4ff"/><stop offset="1" stop-color="#6ab8f0"/>
+  <linearGradient id="rocketBlue" x1="0" y1="0" x2="1" y2="1">
+   <stop stop-color="#70d9ff"/><stop offset=".45" stop-color="#258bdc"/><stop offset="1" stop-color="#124b9b"/>
   </linearGradient>
-  <linearGradient id="rocketMetal" x1="0" y1="0" x2="1" y2="1">
-   <stop stop-color="#eafaff"/><stop offset=".38" stop-color="#6fbce9"/><stop offset="1" stop-color="#245b9d"/>
+  <linearGradient id="rocketRed" x1="0" y1="0" x2="1" y2="1">
+   <stop stop-color="#ffb05b"/><stop offset=".4" stop-color="#f45b36"/><stop offset="1" stop-color="#a92b38"/>
   </linearGradient>
-  <linearGradient id="rocketFire" x1="0" y1="0" x2="0" y2="1">
-   <stop stop-color="#fffde1"/><stop offset=".28" stop-color="#ffe56b"/><stop offset=".65" stop-color="#ff9b35"/><stop offset="1" stop-color="#f04d36" stop-opacity="0"/>
+  <linearGradient id="rocketFlame" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#fffbd8"/><stop offset=".28" stop-color="#ffd34e"/><stop offset=".65" stop-color="#ff7836"/><stop offset="1" stop-color="#ed3d31" stop-opacity="0"/>
   </linearGradient>
-  <radialGradient id="rocketWindow" cx="30%" cy="25%" r="80%">
-   <stop stop-color="#d9ffff"/><stop offset=".35" stop-color="#66d5ff"/><stop offset="1" stop-color="#14549e"/>
+  <radialGradient id="rocketGlass" cx="30%" cy="25%" r="80%">
+   <stop stop-color="#d9ffff"/><stop offset=".35" stop-color="#68d5ff"/><stop offset="1" stop-color="#14549e"/>
   </radialGradient>
-  <filter id="rocketShadow" x="-40%" y="-40%" width="180%" height="180%">
-   <feGaussianBlur stdDeviation="2.2"/>
-  </filter>
+  <filter id="rocketGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.4"/></filter>
  </defs>
- <!-- soft glow -->
- <ellipse cx="42" cy="68" rx="18" ry="7" fill="#42baff" opacity=".22" filter="url(#rocketShadow)"/>
- <!-- fins -->
- <path d="M29 56 Q14 58 11 78 Q25 75 39 66Z" fill="url(#rocketMetal)" stroke="#d7f4ff" stroke-width="1.5"/>
- <path d="M52 34 Q57 19 77 15 Q73 31 64 44Z" fill="url(#rocketMetal)" stroke="#d7f4ff" stroke-width="1.5"/>
- <path d="M25 62 Q18 67 16 73 Q27 69 34 64" fill="none" stroke="#fff" stroke-width="2" opacity=".65"/>
- <!-- engine and flame -->
- <path d="M34 61 L48 69 L42 79 Q36 78 31 72Z" fill="#174b83" stroke="#c9efff" stroke-width="1.4"/>
- <path class="rocket-flame" d="M34 68 Q21 77 29 91 Q36 86 39 77 Q44 88 50 84 Q53 75 44 66Z" fill="url(#rocketFire)"/>
- <path d="M38 72 Q32 80 37 86 Q41 80 42 74Z" fill="#fff8c7" opacity=".9"/>
- <!-- main polished hull -->
- <path d="M27 62 Q19 43 40 20 Q52 7 70 8 Q82 9 87 20 Q88 38 75 51 Q53 73 35 69Z" fill="url(#rocketHull)" stroke="#e8f9ff" stroke-width="2"/>
- <path d="M40 23 Q54 10 69 11 Q78 12 82 20 Q77 17 70 18 Q52 20 38 43 Q31 54 32 64 Q22 48 40 23Z" fill="url(#rocketNose)" opacity=".8"/>
- <path d="M30 58 Q42 37 64 23" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".72"/>
- <path d="M39 59 Q54 42 72 31" fill="none" stroke="#15599d" stroke-width="2" opacity=".24"/>
+ <ellipse cx="43" cy="72" rx="17" ry="6" fill="#ff8b45" opacity=".22" filter="url(#rocketGlow)"/>
+ <!-- red-orange fins and nozzle -->
+ <path d="M31 57 Q15 57 10 78 Q26 75 40 66Z" fill="url(#rocketRed)" stroke="#ffd0a0" stroke-width="1.4"/>
+ <path d="M54 34 Q59 17 79 13 Q75 30 65 45Z" fill="url(#rocketRed)" stroke="#ffd0a0" stroke-width="1.4"/>
+ <path d="M34 62 L49 69 L43 80 Q36 78 30 72Z" fill="#526779" stroke="#dce8f1" stroke-width="1.5"/>
+ <!-- flame -->
+ <path class="rocket-flame" d="M34 69 Q20 78 29 92 Q36 87 39 78 Q44 89 51 84 Q54 75 44 67Z" fill="url(#rocketFlame)"/>
+ <path d="M38 73 Q33 81 37 87 Q41 81 42 75Z" fill="#fff9d8" opacity=".95"/>
+ <!-- silver rocket body -->
+ <path d="M27 63 Q19 44 40 20 Q53 6 71 8 Q84 10 88 22 Q88 39 74 53 Q53 73 35 69Z" fill="url(#rocketSilver)" stroke="#ffffff" stroke-width="2"/>
+ <!-- blue nose cap -->
+ <path d="M40 20 Q54 6 71 8 Q84 10 88 22 Q87 29 82 35 Q70 23 58 24 Q43 27 31 48 Q32 33 40 20Z" fill="url(#rocketBlue)" stroke="#bceaff" stroke-width="1.3"/>
+ <path d="M44 19 Q60 7 73 11" fill="none" stroke="#e8faff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+ <!-- metallic body reflections -->
+ <path d="M29 58 Q41 37 63 23" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+ <path d="M36 62 Q51 47 70 35" fill="none" stroke="#687e91" stroke-width="2" stroke-linecap="round" opacity=".35"/>
  <!-- porthole -->
- <circle cx="61" cy="36" r="10.5" fill="#174d88" opacity=".45"/>
- <circle cx="60" cy="34.5" r="9" fill="#f3fcff" stroke="#d8f6ff" stroke-width="1.5"/>
- <circle cx="60" cy="34.5" r="6.8" fill="url(#rocketWindow)"/>
- <path d="M56 31 Q59 27 63 30" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
- <!-- tiny metallic details -->
- <path d="M30 53 L37 58 M34 47 L41 52" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>
- <path d="M76 17 L79 14 M81 24 L84 22" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".8"/>
- <path d="M19 30 L21 25 L23 30 L28 32 L23 34 L21 39 L19 34 L14 32Z" fill="#fff" opacity=".85"/>
+ <circle cx="61" cy="38" r="10.5" fill="#60788c" opacity=".55"/>
+ <circle cx="60" cy="36.5" r="9" fill="#f8fcff" stroke="#7d94a8" stroke-width="1.5"/>
+ <circle cx="60" cy="36.5" r="6.8" fill="url(#rocketGlass)"/>
+ <path d="M56 33 Q59 29 63 32" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".95"/>
+ <!-- rivets and sparkle -->
+ <circle cx="35" cy="53" r="1.4" fill="#73899a"/><circle cx="41" cy="58" r="1.2" fill="#ffffff"/>
+ <path d="M18 29 L20 24 L22 29 L27 31 L22 33 L20 38 L18 33 L13 31Z" fill="#ffffff" opacity=".9"/>
 </svg>
 </div>
 
