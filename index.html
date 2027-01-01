@@ -201,100 +201,83 @@ function resizeCanvas(){
 function drawChart(){
 
  const w=canvas.clientWidth;
-
  const h=canvas.clientHeight;
 
  ctx.clearRect(0,0,w,h);
 
- // Сетка
-
+ // Сетка игрового поля
  ctx.strokeStyle='rgba(100,160,220,.10)';
-
  ctx.lineWidth=1;
 
  for(let x=0;x<w;x+=40){
-
   ctx.beginPath();ctx.moveTo(x,0);
-
   ctx.lineTo(x,h);ctx.stroke();
-
  }
 
  for(let y=0;y<h;y+=40){
-
   ctx.beginPath();ctx.moveTo(0,y);
-
   ctx.lineTo(w,y);ctx.stroke();
-
  }
 
- if(points.length<2)return;
+ if(points.length<1)return;
 
- let maxY=Math.max(2,...points.map(p=>p.y));
+ // Камера следует за ракетой: сначала ракета разгоняется,
+ // затем остаётся в удобной позиции, а график движется влево.
+ const anchorX=Math.min(w-42,w*.68);
+ const step=6;
+ const offset=Math.max(0,12+(points.length-1)*step-anchorX);
 
- let maxX=Math.max(10,points.length);
+ // Масштаб плавно отдаляется по мере роста множителя.
+ const currentY=points[points.length-1].y;
+ const maxY=Math.max(2,currentY*1.35);
+ const chartBottom=h-24;
+ const chartTop=72;
+ const chartHeight=chartBottom-chartTop;
 
- let coords=points.map((p,i)=>({
-
-  x:12+i/maxX*(w-24),
-
-  y:h-20-(p.y-1)/(maxY-1)*(h-95)
-
+ const coords=points.map((p,i)=>({
+  x:12+i*step-offset,
+  y:chartBottom-((p.y-1)/(maxY-1))*chartHeight
  }));
 
- // Заливка графика
-
+ // Не даём линии и заливке выходить за границы игрового поля.
+ ctx.save();
  ctx.beginPath();
+ ctx.rect(0,0,w,h);
+ ctx.clip();
 
- ctx.moveTo(coords[0].x,h);
-
+ // Заливка под траекторией
+ ctx.beginPath();
+ ctx.moveTo(coords[0].x,chartBottom);
  coords.forEach(p=>ctx.lineTo(p.x,p.y));
-
- ctx.lineTo(coords[coords.length-1].x,h);
-
+ ctx.lineTo(coords[coords.length-1].x,chartBottom);
  ctx.closePath();
-
  ctx.fillStyle='rgba(25,210,160,.12)';
-
  ctx.fill();
 
- // Линия
-
+ // Светящаяся траектория
  ctx.beginPath();
-
  coords.forEach((p,i)=>{
-
   if(i===0)ctx.moveTo(p.x,p.y);
-
   else ctx.lineTo(p.x,p.y);
-
  });
-
  ctx.strokeStyle='#20e5a0';
-
  ctx.lineWidth=3;
-
  ctx.shadowColor='#20e5a0';
-
  ctx.shadowBlur=12;
-
  ctx.stroke();
-
  ctx.shadowBlur=0;
 
- // Последняя точка
-
- let last=coords[coords.length-1];
-$('rocket').style.left=(last.x-19)+'px';
-$('rocket').style.bottom=(h-last.y-19)+'px';
+ // Последняя точка и ракета
+ const last=coords[coords.length-1];
  ctx.beginPath();
-
  ctx.arc(last.x,last.y,5,0,Math.PI*2);
-
  ctx.fillStyle='#52d6ff';
-
  ctx.fill();
 
+ $('rocket').style.left=(last.x-19)+'px';
+ $('rocket').style.bottom=(h-last.y-19)+'px';
+
+ ctx.restore();
 }
 
 function update(){
