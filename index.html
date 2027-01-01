@@ -44,6 +44,29 @@ header{
 
 }
 
+#countdown{
+ position:absolute;inset:0;z-index:5;display:flex;
+ flex-direction:column;align-items:center;justify-content:center;
+ gap:5px;pointer-events:none;
+ background:radial-gradient(ellipse at center,rgba(24,49,82,.48),transparent 65%);
+}
+#countdown[hidden]{display:none}
+#countdown-label{
+ color:#a9c5e8;font-size:12px;font-weight:bold;
+ letter-spacing:3px;text-transform:uppercase;
+}
+#countdown-number{
+ color:#fff;font-size:76px;font-weight:900;line-height:1;
+ text-shadow:0 0 16px rgba(82,214,255,.75),0 0 38px rgba(82,214,255,.35);
+ animation:countPulse .82s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes countPulse{
+ 0%{opacity:0;transform:scale(1.45)}
+ 22%{opacity:1;transform:scale(1)}
+ 75%{opacity:1;transform:scale(1)}
+ 100%{opacity:0;transform:scale(.82)}
+}
+
 
 .game.crash-impact{animation:crashShake .58s ease-out}
 .game.crash-impact::after{
@@ -190,6 +213,11 @@ button:disabled{opacity:.4}
 
 <div id="mult">1.00x</div>
 
+<div id="countdown" aria-live="polite">
+ <div id="countdown-label">РАУНД НАЧНЁТСЯ ЧЕРЕЗ</div>
+ <div id="countdown-number">3</div>
+</div>
+
 <canvas id="chart"></canvas>
 
 <div id="rocket" aria-label="Ракета RocketGRAM">
@@ -234,7 +262,7 @@ let balance=1000,bet=0,mult=1,crash=0,timer=null;
 
 let playing=false,betPlaced=false;
 
-let bettingOpen=false,nextTimer=null;
+let bettingOpen=false,nextTimer=null,countdownInterval=null,countdownValue=3;
 
 let points=[];
 let crashLineProgress=null;
@@ -415,16 +443,29 @@ function update(){
 function scheduleNextRound(){
 
  clearTimeout(nextTimer);
+ clearInterval(countdownInterval);
 
  bettingOpen=true;
+ countdownValue=3;
 
  $('start').disabled=false;
-
  $('cash').disabled=true;
+ $('countdown').hidden=false;
+ $('countdown-number').textContent='3';
 
  $('status').textContent=
-
   '⏳ Новый раунд через 3 секунды. Можно сделать ставку!';
+
+ countdownInterval=setInterval(()=>{
+  countdownValue--;
+  if(countdownValue>0){
+   const number=$('countdown-number');
+   number.textContent=String(countdownValue);
+   number.style.animation='none';
+   void number.offsetWidth;
+   number.style.animation='';
+  }
+ },1000);
 
  nextTimer=setTimeout(beginRound,3000);
 
@@ -460,6 +501,8 @@ function startGame(){
 
 function beginRound(){
 
+ clearInterval(countdownInterval);
+ $('countdown').hidden=true;
  bettingOpen=false;
 
  playing=true;
