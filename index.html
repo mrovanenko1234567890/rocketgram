@@ -540,6 +540,10 @@ function playSound(type){
   noise.connect(filter);filter.connect(sweep);sweep.connect(master);
   noise.start(now);noise.stop(now+.73);
   tone(115,245,.62,'sine',.035);
+ }else if(type==='countdown'){
+  // Короткий чистый сигнал на каждую цифру; финальная «1» звучит выше.
+  const frequency=countdownValue===1?880:countdownValue===2?740:620;
+  tone(frequency,frequency*1.16,.19,'sine',.065);
  }else if(type==='tick'){
   tone(620,880,.13,'sine',.045);
   tone(930,1180,.11,'sine',.025,.07);
@@ -666,6 +670,7 @@ function scheduleNextRound(){
  $('cash').disabled=true;
  $('countdown').hidden=false;
  $('countdown-number').textContent='3';
+ playSound('countdown');
 
  $('status').textContent=
   '⏳ Новый раунд через 3 секунды. Можно сделать ставку!';
@@ -675,6 +680,7 @@ function scheduleNextRound(){
   if(countdownValue>0){
    const number=$('countdown-number');
    number.textContent=String(countdownValue);
+   playSound('countdown');
    number.style.animation='none';
    void number.offsetWidth;
    number.style.animation='';
