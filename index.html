@@ -68,7 +68,7 @@ header{
 
  left:45%;bottom:25px;z-index:2;
 
- transition:left .16s linear,bottom .16s linear
+ transition:left .06s linear,bottom .06s linear
 
 }
 
@@ -224,12 +224,11 @@ function drawChart(){
  // Камера следует за ракетой: сначала ракета разгоняется,
  // затем остаётся в удобной позиции, а график движется влево.
  const anchorX=Math.min(w-42,w*.68);
- const step=6;
+ const step=1.8;
  const offset=Math.max(0,27+(points.length-1)*step-anchorX);
 
  // Масштаб плавно отдаляется по мере роста множителя.
- const currentY=points[points.length-1].y;
- const maxY=Math.max(2,currentY*1.8);
+ const maxY=8;
  const chartBottom=h-44;
  const chartTop=72;
  const chartHeight=chartBottom-chartTop;
@@ -365,7 +364,7 @@ $('rocket').style.bottom='25px';
 
  timer=setInterval(()=>{
 
-  mult+=0.01+mult*0.012;
+  mult+=(0.01+mult*0.012)*0.3;
 
   if(mult>=crash){
 
@@ -389,7 +388,7 @@ $('rocket').style.bottom='25px';
 
   update();
 
- },100);
+ },30);
 
  update();
 
