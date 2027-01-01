@@ -274,14 +274,14 @@ function drawChart(){
  const chartTop=72;
  const chartHeight=chartBottom-chartTop;
 
- // Выраженная дуга разгона: в начале линия идёт положе,
- // затем заметно ускоряется вверх, сохраняя конечную высоту краша.
- const finalRise=Math.max(0,Math.min(1,(crash-1)/(maxY-1)));
+ // Траектория должна заметно загибаться вверх даже на низких
+ // множителях: высота нормируется по текущему крашу, а не по 8x.
  const flightWidth=Math.max(80,w-54);
+ const crashRange=Math.max(0.01,crash-1);
  const coords=points.map((p,i)=>{
   const pointX=p.x??i*step;
-  const progress=Math.max(0,Math.min(1,pointX/flightWidth));
-  const curvedRise=finalRise*Math.pow(progress,0.62);
+  const progress=Math.max(0,Math.min(1,(p.y-1)/crashRange));
+  const curvedRise=0.76*Math.pow(progress,0.72);
   return {
    x:27+pointX-offset,
    y:chartBottom-curvedRise*chartHeight
