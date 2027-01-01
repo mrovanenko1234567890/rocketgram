@@ -397,8 +397,14 @@ function beginRound(){
 
  $('status').textContent='🚀 Ракета взлетает!';
 
- $('rocket').style.left='-19px';
-$('rocket').style.bottom='-8px';
+ const rocket=$('rocket');
+ rocket.classList.remove('departing','crashing');
+ rocket.style.transition='none';
+ rocket.style.transform='';
+ rocket.style.opacity='1';
+ rocket.style.left='-19px';
+ rocket.style.bottom='-8px';
+ requestAnimationFrame(()=>{rocket.style.transition='';});
 
  drawChart();
 
@@ -478,7 +484,7 @@ function animateCrash(){
   rocket.classList.remove('departing');
   rocket.style.transition='';
   rocket.style.transform='';
-  rocket.style.opacity='1';
+  rocket.style.opacity='0';
   endGame();
  },1250);
 }
