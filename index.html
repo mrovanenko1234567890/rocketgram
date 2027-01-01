@@ -80,6 +80,23 @@ header{
 #rocket .rocket-shine{
  animation:giftShine 2.4s ease-in-out infinite;
 }
+
+#rocket.crashing{
+ transition:left .46s cubic-bezier(.2,.7,.25,1),bottom .46s cubic-bezier(.2,.7,.25,1),opacity .38s ease;
+}
+.crash-burst{
+ position:absolute;width:18px;height:18px;border-radius:50%;
+ z-index:4;pointer-events:none;
+ background:radial-gradient(circle,#fff 0%,#ffe8a3 18%,#ff9b35 42%,rgba(255,87,35,.55) 65%,transparent 100%);
+ box-shadow:0 0 18px 8px rgba(255,145,55,.55),0 0 38px 15px rgba(255,72,35,.25);
+ transform:translate(-50%,50%) scale(.2);
+ animation:crashBurst .62s ease-out forwards;
+}
+@keyframes crashBurst{
+ 0%{transform:translate(-50%,50%) scale(.2);opacity:1}
+ 45%{transform:translate(-50%,50%) scale(3.2);opacity:1}
+ 100%{transform:translate(-50%,50%) scale(5.2);opacity:0}
+}
 @keyframes giftFlame{
  from{transform:scaleY(.78) scaleX(.9);opacity:.82}
  to{transform:scaleY(1.18) scaleX(1.08);opacity:1}
@@ -400,7 +417,7 @@ $('rocket').style.bottom='-8px';
    points.push({y:mult});
    drawChart();
    update();
-   endGame();
+   animateCrash();
    return;
   }
 
@@ -437,6 +454,34 @@ function cashOut(){
 
  update();
 
+}
+
+function animateCrash(){
+
+ const rocket=$('rocket');
+ const game=document.querySelector('.game');
+ const left=parseFloat(rocket.style.left)||0;
+ const bottom=parseFloat(rocket.style.bottom)||0;
+
+ // Ракета делает короткий финальный рывок вверх по диагонали.
+ const burst=document.createElement('div');
+ burst.className='crash-burst';
+ burst.style.left=(left+72)+'px';
+ burst.style.bottom=(bottom+54)+'px';
+ game.appendChild(burst);
+
+ rocket.classList.add('crashing');
+ rocket.style.left=(left+58)+'px';
+ rocket.style.bottom=(bottom+58)+'px';
+ rocket.style.opacity='0';
+
+ setTimeout(()=>{
+  burst.remove();
+  rocket.classList.remove('crashing');
+  rocket.style.transition='';
+  rocket.style.opacity='1';
+  endGame();
+ },650);
 }
 
 function endGame(){
