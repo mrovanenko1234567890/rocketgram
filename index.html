@@ -360,35 +360,38 @@ $('rocket').style.bottom='25px';
 
  drawChart();
 
- clearInterval(timer);
+ cancelAnimationFrame(timer);
 
- timer=setInterval(()=>{
+ let lastFrame=performance.now();
 
-  mult+=(0.01+mult*0.012)*0.3;
+ function animateRound(now){
+
+  if(!playing)return;
+
+  // Движение по реальному времени сглаживает неравномерные кадры.
+  const delta=Math.min(now-lastFrame,50);
+  lastFrame=now;
+
+  mult+=(0.01+mult*0.012)*(delta/30)*0.3;
 
   if(mult>=crash){
 
    mult=crash;
-
    points.push({y:mult});
-
    drawChart();
-
    update();
-
    endGame();
-
    return;
-
   }
 
   points.push({y:mult});
-
   drawChart();
-
   update();
 
- },30);
+  timer=requestAnimationFrame(animateRound);
+ }
+
+ timer=requestAnimationFrame(animateRound);
 
  update();
 
@@ -420,7 +423,7 @@ function endGame(){
 
  playing=false;
 
- clearInterval(timer);
+ cancelAnimationFrame(timer);
 
  $('cash').disabled=true;
 
