@@ -64,9 +64,9 @@ header{
 
 #rocket{
  position:absolute;
- left:45%;bottom:25px;z-index:2;
+ left:0;bottom:0;z-index:2;
  width:92px;height:54px;
- will-change:left,bottom;
+ will-change:transform;
  filter:drop-shadow(0 5px 8px rgba(0,0,0,.35))
         drop-shadow(0 0 8px rgba(255,132,55,.38));
  pointer-events:none;
@@ -82,7 +82,7 @@ header{
 }
 
 #rocket.crashing{
- transition:left .46s cubic-bezier(.2,.7,.25,1),bottom .46s cubic-bezier(.2,.7,.25,1),opacity .38s ease;
+ transition:transform .46s cubic-bezier(.2,.7,.25,1),opacity .38s ease;
 }
 #rocket::before{
  content:"";position:absolute;z-index:-1;left:-76%;top:62%;
@@ -91,10 +91,8 @@ header{
  filter:blur(4px);opacity:.72;transform:rotate(-32deg);
 }
 #rocket.departing{
- transition:left 1.12s cubic-bezier(.16,.72,.18,1),
-            bottom 1.12s cubic-bezier(.16,.72,.18,1),
-            opacity .82s ease .28s,
-            transform 1.12s cubic-bezier(.16,.72,.18,1);
+ transition:transform 1.12s cubic-bezier(.16,.72,.18,1),
+            opacity .82s ease .28s;
 }
 #rocket.departing::before{animation:trailFade 1.12s ease-out forwards}
 @keyframes trailFade{
@@ -218,6 +216,7 @@ let bettingOpen=false,nextTimer=null;
 
 let points=[];
 let crashLineProgress=null;
+let rocketPosition={x:-19,y:8};
 
 const $=id=>document.getElementById(id);
 
@@ -365,8 +364,8 @@ function drawChart(){
 
  const rocket=$('rocket');
  if(!rocket.classList.contains('departing')){
-  rocket.style.left=(last.x-46)+'px';
-  rocket.style.bottom=(h-last.y-27)+'px';
+  rocketPosition={x:last.x-46,y:-(h-last.y-27)};
+  rocket.style.transform=`translate3d(${rocketPosition.x}px,${rocketPosition.y}px,0)`;
  }
 
  ctx.restore();
@@ -454,8 +453,8 @@ function beginRound(){
  rocket.style.transition='none';
  rocket.style.transform='';
  rocket.style.opacity='1';
- rocket.style.left='-19px';
- rocket.style.bottom='-8px';
+ rocketPosition={x:-19,y:8};
+ rocket.style.transform='translate3d(-19px,8px,0)';
  requestAnimationFrame(()=>{rocket.style.transition='';});
 
  drawChart();
@@ -522,8 +521,7 @@ function cashOut(){
 function animateCrash(){
 
  const rocket=$('rocket');
- const left=parseFloat(rocket.style.left)||0;
- const bottom=parseFloat(rocket.style.bottom)||0;
+ const {x,y}=rocketPosition;
 
  // Зелёная траектория одновременно продолжается к тому же углу,
  // куда улетает ракета.
@@ -538,9 +536,7 @@ function animateCrash(){
 
  // Ракета красиво продолжает полёт вверх и растворяется вдали.
  rocket.classList.add('departing');
- rocket.style.left=(left+155)+'px';
- rocket.style.bottom=(bottom+185)+'px';
- rocket.style.transform='scale(.48) rotate(-12deg)';
+ rocket.style.transform=`translate3d(${x+155}px,${y-185}px,0) scale(.48) rotate(-12deg)`;
  rocket.style.opacity='0';
 
  setTimeout(()=>{
