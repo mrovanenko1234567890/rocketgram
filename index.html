@@ -90,13 +90,37 @@ header{
 }
 
 #mult{
-
  position:absolute;top:24px;width:100%;
-
- font-size:52px;font-weight:bold;color:#50e5ff;
-
- z-index:3
-
+ font-size:52px;font-weight:900;color:#50e5ff;
+ font-variant-numeric:tabular-nums;
+ letter-spacing:-1px;
+ text-shadow:0 0 12px rgba(80,229,255,.55),0 0 30px rgba(80,229,255,.22);
+ transform-origin:center;
+ transition:color .28s ease,text-shadow .28s ease;
+ z-index:3;
+}
+#mult.rising{animation:multiplierPulse 1.05s ease-in-out infinite}
+#mult.medium{
+ color:#bd8cff;
+ text-shadow:0 0 14px rgba(189,140,255,.7),0 0 34px rgba(189,140,255,.3);
+}
+#mult.high{
+ color:#55f0a8;
+ text-shadow:0 0 15px rgba(85,240,168,.75),0 0 38px rgba(85,240,168,.34);
+}
+#mult.crashed{
+ color:#ff806d;
+ text-shadow:0 0 16px rgba(255,104,86,.8),0 0 38px rgba(255,104,86,.35);
+ animation:multiplierCrash .42s ease-out 2;
+}
+@keyframes multiplierPulse{
+ 0%,100%{transform:scale(1);filter:brightness(1)}
+ 50%{transform:scale(1.035);filter:brightness(1.22)}
+}
+@keyframes multiplierCrash{
+ 0%{transform:scale(1);filter:brightness(1)}
+ 45%{transform:scale(1.12);filter:brightness(1.55)}
+ 100%{transform:scale(1);filter:brightness(1)}
 }
 
 #chart{
@@ -635,7 +659,11 @@ function update(){
 
  $('balance').textContent=balance.toFixed(2);
 
- $('mult').textContent=mult.toFixed(2)+'x';
+ const multiplier=$('mult');
+ multiplier.textContent=mult.toFixed(2)+'x';
+ multiplier.classList.toggle('rising',playing);
+ multiplier.classList.toggle('medium',mult>=2&&mult<5);
+ multiplier.classList.toggle('high',mult>=5);
 
  $('win').textContent=betPlaced&&playing
   ?(bet*mult).toFixed(2):'0';
@@ -729,6 +757,8 @@ function beginRound(){
  playing=true;
 
  mult=1;
+ $('mult').classList.remove('medium','high','crashed');
+ $('mult').classList.add('rising');
 
  crash=1+Math.random()*7;
 
@@ -830,6 +860,8 @@ function cashOut(){
 
 function animateCrash(){
 
+ $('mult').classList.remove('rising','medium','high');
+ $('mult').classList.add('crashed');
  stopEngineSound();
  playSound('crash');
  const rocket=$('rocket');
