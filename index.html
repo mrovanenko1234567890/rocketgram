@@ -1143,7 +1143,13 @@ async function checkServerRound(generation){
   if(!response.ok||!data.ok)throw new Error(data.error||'Round state unavailable');
   if(generation!==roundGeneration||!playing)return;
   balance=Number(data.balance);
-  if(data.status==='lost'){
+  if(data.status==='cashed_out'&&betPlaced){
+   // The state response also confirms a successful cash-out if the POST reply was lost.
+   betPlaced=false;
+   if(myPlayer){myPlayer.status='won';myPlayer.payout=Number(data.payout);renderDemoPlayers();}
+   $('status').textContent='🎉 Выигрыш: '+Number(data.payout).toFixed(2)+' монет';
+  }
+  if(data.finished===true||data.status==='lost'){
    clearInterval(serverPoll);serverPoll=null;
    crash=Number(data.crash_multiplier||data.multiplier);
    mult=crash;
