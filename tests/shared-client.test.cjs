@@ -90,16 +90,18 @@ for(let t=2050;t<=10000;t+=50){
 assert.equal(delayed.get('mult').textContent,'6.50x');
 delayed.snap(state({phase:'crashed',server_time:1014.3,started_at:1003,multiplier:6.54,crash_multiplier:6.54,
  history:[{round_id:1,multiplier:6.54}]}));
+delayed.frame(10800);
 assert.equal(delayed.get('mult').textContent,'6.54x');
 assert.equal(delayed.get('history').children[0].textContent,'6.54x');
 assert.ok(Math.abs(delayed.run('flightElapsed')-delayed.run('elapsedForMultiplier(6.54)'))<1e-8);
-delayed.frame(10200);assert.equal(delayed.get('mult').textContent,'6.54x');
+delayed.frame(11000);assert.equal(delayed.get('mult').textContent,'6.54x');
 // Repeat for early, low crashes, the maximum, and direct joins.
 for(const [live,stop] of [[1.00,1.01],[1.23,1.24],[2.99,3.00],[7.98,7.99]]){
  const x=createClient(1000);
  x.snap(state({phase:'flight',server_time:1004,multiplier:live}));
  x.frame(10000);assert.equal(x.get('mult').textContent,live.toFixed(2)+'x');
  x.snap(state({phase:'crashed',server_time:1005,multiplier:stop,crash_multiplier:stop,history:[{round_id:1,multiplier:stop}]}));
+ x.frame(10800);
  assert.equal(x.get('mult').textContent,stop.toFixed(2)+'x');
  assert.equal(x.get('history').children[0].textContent,stop.toFixed(2)+'x');
 }
@@ -128,6 +130,51 @@ smooth.frame(arrival+5000);
 assert.ok(smooth.run('mult')<=mAt(actualElapsed)+1e-10);
 const exact=mAt(actualElapsed+80);
 smooth.snap(state({phase:'crashed',server_time:1003+(actualElapsed+80)/1000,multiplier:exact,crash_multiplier:exact,history:[{round_id:1,multiplier:exact}]}));
+smooth.frame(arrival+5800);
 assert.equal(smooth.get('mult').textContent,exact.toFixed(2)+'x');
 assert.equal(smooth.get('history').children[0].textContent,exact.toFixed(2)+'x');
 console.log('PASS client: common countdown/flight on different clocks, authoritative balances, separate wagers, stale packet rejection, crash/departure, history dedup, deadline and recovery, delayed crash snapshots and exact confirmed coefficients, smooth jittered flight');
+
+for(const [live,stop] of [[1.05,1.12],[1.76,1.90],[2.65,2.95],[5.77,6.27],[7.20,7.99]]){
+ const x=createClient(1000);
+ x.snap(state({phase:'flight',server_time:1004,multiplier:live,bet:100,bet_status:'active',balance:900}));
+ x.frame(1500);x.frame(1600);
+ const old=x.run('mult'),oldText=x.get('mult').textContent;
+ const result=state({phase:'crashed',server_time:1005,multiplier:stop,crash_multiplier:stop,bet:100,bet_status:'lost',balance:900,history:[{round_id:1,multiplier:stop}]});
+ x.snap(result);
+ assert.equal(x.get('cash').disabled,true);
+ assert.equal(x.get('start').disabled,true);
+ assert.equal(x.get('balance').textContent,'900.00');
+ assert.ok(x.run('sharedFinish')!==null);
+ assert.equal(x.get('mult').textContent,oldText);
+ assert.equal(x.get('history').children.length,0);
+ let last=old, steps=0;
+ for(let time=1616;time<=2320;time+=16){
+  if(time===1744){x.setTime(time);x.snap({...result,server_time:1005.1});}
+  x.frame(time);
+  const current=x.run('mult');
+  assert.ok(current>=last-1e-10&&current<=stop+1e-10);
+  if(current>last+1e-10)steps++;
+  if(x.run('sharedFinish'))assert.equal(x.get('history').children.length,0);
+  last=current;
+ }
+ assert.ok(steps>=5,'terminal multiplier still jumped');
+ assert.equal(x.get('mult').textContent,stop.toFixed(2)+'x');
+ assert.equal(x.get('history').children[0].textContent,stop.toFixed(2)+'x');
+ assert.equal(x.run('playing'),false);
+ assert.equal(x.run('sharedFinish'),null);
+}
+const interrupted=createClient(1000);
+interrupted.snap(state({phase:'flight',server_time:1004,multiplier:5.77}));
+interrupted.frame(1600);
+interrupted.snap(state({phase:'crashed',server_time:1005,multiplier:6.27,crash_multiplier:6.27,history:[{round_id:1,multiplier:6.27}]}));
+assert.ok(interrupted.run('sharedFinish'));
+interrupted.snap(state({round_id:2,server_time:1006,started_at:1009,history:[{round_id:1,multiplier:6.27}]}));
+interrupted.frame(2400);
+assert.equal(interrupted.get('mult').textContent,'1.00x');
+assert.equal(interrupted.get('history').children[0].textContent,'6.27x');
+const joined=createClient(1000);
+joined.snap(state({phase:'crashed',server_time:1005,multiplier:6.27,crash_multiplier:6.27,history:[{round_id:1,multiplier:6.27}]}));
+assert.equal(joined.get('mult').textContent,'6.27x');
+assert.equal(joined.get('history').children[0].textContent,'6.27x');
+console.log('PASS video regression: smooth confirmed terminal flight, no early history, no cashout after server crash, exact final values, repeated snapshots and round change');

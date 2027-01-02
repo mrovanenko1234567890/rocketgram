@@ -588,6 +588,7 @@ let sharedLastServerTime=-Infinity,sharedStartPerf=0,sharedSyncAt=-Infinity;
 let sharedPollTimer=null,sharedPollBusy=false,sharedPollEpoch=0;
 let sharedClockTimer=null,sharedBetPending=false,sharedNeedsSync=false,sharedBettingClosed=false;
 let sharedHistoryKey='',sharedPayout=0;
+let sharedFinish=null;
 const SHARED_POLL_MS=450, SHARED_STALE_MS=2200;
 function validSharedState(data){
  return data&&data.ok&&data.protocol==='shared-v1'&&Number.isSafeInteger(data.round_id)&&data.round_id>0&&
@@ -613,7 +614,7 @@ function resetSharedVisual(){
  cancelAnimationFrame(timer);clearTimeout(nextTimer);clearInterval(countdownInterval);
  clearInterval(serverPoll);serverPoll=null;
  clearInterval(sharedClockTimer);sharedClockTimer=null;
- roundGeneration++;playing=false;bettingOpen=false;sharedBettingClosed=false;
+ roundGeneration++;playing=false;bettingOpen=false;sharedBettingClosed=false;sharedFinish=null;
  flightElapsed=0;flightVisible=false;crashLineProgress=null;
  resetFlightConfirmation();
  flightHudAt=-Infinity;engineAt=-Infinity;lastSoundMilestone=0;
@@ -666,6 +667,41 @@ function startSharedFlight(value,receivedAt){
  $('mult').classList.add('rising');
  startFlightVisual(sharedStartPerf,roundGeneration);
 }
+function finishSharedCrash(history){
+ sharedFinish=null;
+ mult=crash;flightElapsed=elapsedForMultiplier(crash);
+ flightVisible=true;playing=true;drawChart();
+ sharedRenderHistory(history);
+ animateCrash();sharedStatusText();
+}
+function startSharedCrashTail(data,receivedAt,canAnimate){
+ crash=data.crash_multiplier;
+ const target=elapsedForMultiplier(crash);
+ const remaining=target-flightElapsed;
+ // A live flight is buffered behind confirmed server samples. Finish that
+ // remaining, now-confirmed movement before displaying the result. Betting
+ // and cashout are already closed by the authoritative crashed phase.
+ // On a direct join/reconnect, show the result immediately instead of
+ // replaying an old flight. Never interpolate beyond the actual crash.
+ if(!canAnimate||remaining<=12||remaining>1600||receivedAt-flightSampleAt>SHARED_STALE_MS||document.hidden){
+  finishSharedCrash(data.history);return;
+ }
+ cancelAnimationFrame(timer);
+ const from=flightElapsed,generation=roundGeneration;
+ const span=Math.min(700,Math.max(100,remaining));
+ sharedFinish={history:data.history};
+ function tail(now){
+  if(generation!==roundGeneration||!sharedFinish)return;
+  const progress=Math.max(0,Math.min(1,(now-receivedAt)/span));
+  flightElapsed=from+(target-from)*progress;
+  mult=Math.min(crash,1.8333333333333333*Math.exp(flightElapsed*.00012)-.8333333333333333);
+  if(progress>=1){finishSharedCrash(sharedFinish.history);return;}
+  drawChart();
+  if(now-flightHudAt>=50){flightHudAt=now;update();}
+  timer=requestAnimationFrame(tail);
+ }
+ timer=requestAnimationFrame(tail);
+}
 function sharedStatusText(){
  if(sharedNeedsSync){$('status').textContent='⌛ Восстанавливаем связь с сервером...';return;}
  if(sharedPhase==='flight'){
@@ -674,6 +710,7 @@ function sharedStatusText(){
   else if(awaitingRoundResult)$('status').textContent='⌛ Получаем результат раунда с сервера...';
   else $('status').textContent=sharedBetStatus==='active'?'🚀 Ставка на сервере принята!':'🚀 Ракета взлетает!';
  }else if(sharedPhase==='crashed'){
+  if(sharedFinish){$('status').textContent='⌛ Завершение раунда...';return;}
   if(sharedBetStatus==='lost')$('status').textContent='💥 Краш! Ставка проиграна';
   else if(sharedBetStatus==='cashed_out')$('status').textContent='🎉 Выигрыш: '+sharedPayout.toFixed(2)+' монет · краш '+mult.toFixed(2)+'x';
   else $('status').textContent='💥 Краш на '+mult.toFixed(2)+'x';
@@ -716,7 +753,7 @@ function applySharedState(data,sentAt=performance.now(),receivedAt=performance.n
  sharedBetStatus=data.bet_status;
  sharedPayout=data.payout;
  bet=data.bet;betPlaced=sharedBetStatus==='active';
- sharedRenderHistory(data.history);
+ if(sharedPhase!=='crashed')sharedRenderHistory(data.history);
  if(sharedPhase==='betting'){
   bettingOpen=sharedActionsReady();
   if(sharedClockTimer===null)sharedClockTimer=setInterval(sharedCountdownTick,100);
@@ -729,13 +766,12 @@ function applySharedState(data,sentAt=performance.now(),receivedAt=performance.n
  }else{
   bettingOpen=false;clearInterval(sharedClockTimer);sharedClockTimer=null;
   $('countdown').hidden=true;
-  crash=data.crash_multiplier;mult=crash;
   if(changed||previous!=='crashed'){
-   // Freeze at the exact authoritative coefficient and graph position
-   // before starting the existing departure effect.
-   flightElapsed=elapsedForMultiplier(crash);
-   flightVisible=true;playing=true;drawChart();
-   animateCrash();
+   startSharedCrashTail(data,receivedAt,!changed&&previous==='flight'&&playing);
+  }else if(sharedFinish){
+   sharedFinish.history=data.history;
+  }else{
+   sharedRenderHistory(data.history);
   }
   sharedStatusText();
  }
