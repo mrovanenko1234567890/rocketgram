@@ -403,6 +403,8 @@ const API_BASE='https://rocketgram-bot.onrender.com';
 let authToken=null,walletReady=false;
 let serverRound=false,serverPoll=null,serverRoundStartedAt=0;
 let demoPlayers=[];
+let myPlayer=null;
+let telegramDisplayName='Игрок Telegram';
 const demoNames=['NovaFox','PixelRay','LunaJet','MaxVolt','SkyByte','TurboCat','NeonWolf','AstroMia'];
 function renderDemoPlayers(){
  const feed=$('players-feed');
@@ -428,6 +430,26 @@ function renderDemoPlayers(){
   row.append(main,result);
   feed.append(row);
  });
+ if(myPlayer){
+  const row=document.createElement('div');
+  row.className='player-row my-player-row';
+  const main=document.createElement('div');
+  main.className='player-main';
+  const name=document.createElement('span');
+  name.className='player-name';
+  name.textContent=myPlayer.name+' (Вы)';
+  const stake=document.createElement('span');
+  stake.className='player-stake';
+  stake.textContent='Ставка '+myPlayer.stake+' монет';
+  main.append(name,stake);
+  const result=document.createElement('span');
+  result.className='player-result '+myPlayer.status;
+  if(myPlayer.status==='won')result.textContent='+'+Number(myPlayer.payout||0).toFixed(2);
+  else if(myPlayer.status==='lost')result.textContent='Краш';
+  else result.textContent='В игре';
+  row.append(main,result);
+  feed.prepend(row);
+ }
 }
 function startDemoPlayers(){
  demoPlayers=Array.from({length:6},()=>{
@@ -507,7 +529,8 @@ async function initTelegramWebApp(){
   walletReady=true;
   const user=data.user||{};
   const fullName=[user.first_name,user.last_name].filter(Boolean).join(' ').trim();
-  profileName.textContent=fullName||(user.username?'@'+user.username:'Игрок Telegram');
+  telegramDisplayName=fullName||(user.username?'@'+user.username:'Игрок Telegram');
+  profileName.textContent=telegramDisplayName;
   if(user.photo_url){
    avatar.src=user.photo_url;
    avatar.alt='Аватар '+profileName.textContent;
@@ -941,6 +964,8 @@ function startGame(){
  }
  bet=amount;
  betPlaced=true;
+ myPlayer={name:telegramDisplayName,stake:bet,status:'active',payout:0};
+ renderDemoPlayers();
  $('start').disabled=true;
  $('status').textContent='✅ Ставка принята! Списание произойдёт при старте раунда.';
  update();
@@ -1088,6 +1113,7 @@ async function cashOut(){
    }
    balance=Number(data.balance);
    betPlaced=false;
+   if(myPlayer){myPlayer.status='won';myPlayer.payout=Number(data.payout);renderDemoPlayers();}
    $('status').textContent='🎉 Выигрыш: '+Number(data.payout).toFixed(2)+' монет';
    update();
   }catch(error){
@@ -1100,6 +1126,7 @@ async function cashOut(){
  const payout=bet*mult;
  balance+=payout;
  betPlaced=false;
+ if(myPlayer){myPlayer.status='won';myPlayer.payout=payout;renderDemoPlayers();}
  $('status').textContent='🎉 Выигрыш: '+payout.toFixed(2)+' монет';
  $('cash').disabled=true;
  update();
@@ -1163,6 +1190,7 @@ function endGame(){
  clearInterval(serverPoll);serverPoll=null;
  $('cash').disabled=true;
  if(betPlaced){
+  if(myPlayer){myPlayer.status='lost';renderDemoPlayers();}
   $('status').textContent='💥 Краш! Ставка проиграна';
   betPlaced=false;
  }else{
