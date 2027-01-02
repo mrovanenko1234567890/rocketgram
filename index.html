@@ -401,6 +401,7 @@ placeholder="Размер ставки">
 let balance=1000,bet=0,mult=1,crash=0,timer=null;
 const API_BASE='https://rocketgram-bot.onrender.com';
 let authToken=null,walletReady=false;
+let serverRound=false,serverPoll=null,serverRoundStartedAt=0;
 let demoPlayers=[];
 const demoNames=['NovaFox','PixelRay','LunaJet','MaxVolt','SkyByte','TurboCat','NeonWolf','AstroMia'];
 function renderDemoPlayers(){
@@ -932,62 +933,72 @@ function scheduleNextRound(){
 }
 
 function startGame(){
-
  if(!bettingOpen||betPlaced)return;
-
- let amount=Number($('bet').value);
-
+ const amount=Number($('bet').value);
  if(!Number.isFinite(amount)||amount<=0||amount>balance){
-
   $('status').textContent='Недостаточно монет или неверная ставка';
-
   return;
-
  }
-
  bet=amount;
-
- balance-=bet;
-
  betPlaced=true;
-
- saveWallet();
-
  $('start').disabled=true;
-
- $('status').textContent='✅ Ставка принята!';
-
+ $('status').textContent='✅ Ставка принята! Списание произойдёт при старте раунда.';
  update();
-
 }
 
-function beginRound(){
-
+async function beginRound(){
  startDemoPlayers();
  clearInterval(countdownInterval);
  $('countdown').hidden=true;
  bettingOpen=false;
-
  playing=true;
-
  mult=1;
+ crash=8;
  $('mult').classList.remove('medium','high','crashed');
  $('mult').classList.add('rising');
-
- crash=1+Math.random()*7;
-
  points=[{y:1,x:0}];
  crashLineProgress=null;
-
  $('start').disabled=true;
-
  $('cash').disabled=!betPlaced;
-
- $('status').textContent='🚀 Ракета взлетает!';
+ $('status').textContent='🚀 Подключаем раунд...';
  lastSoundMilestone=0;
+
+ serverRound=!!authToken;
+ let roundStart=performance.now();
+ let flightDuration=13080;
+ if(serverRound){
+  try{
+   const response=await fetch(API_BASE+'/api/round/start',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+authToken},
+    body:JSON.stringify({bet:betPlaced?bet:0})
+   });
+   const data=await response.json();
+   if(!response.ok||!data.ok)throw new Error(data.error||'Не удалось начать раунд');
+   balance=Number(data.balance);
+   serverRoundStartedAt=Number(data.started_at)*1000;
+   roundStart=serverRoundStartedAt;
+   update();
+   $('status').textContent=betPlaced?'🚀 Ставка на сервере принята!':'🚀 Ракета взлетает!';
+   clearInterval(serverPoll);
+   serverPoll=setInterval(checkServerRound,250);
+  }catch(error){
+   console.error('ROCKETGRAM round start error:',error);
+   playing=false;
+   betPlaced=false;
+   serverRound=false;
+   $('status').textContent='⚠️ Не удалось начать раунд: '+error.message;
+   $('cash').disabled=true;
+   scheduleNextRound();
+   return;
+  }
+ }else{
+  crash=1+Math.random()*7;
+  flightDuration=Math.max(250,Math.log((crash+0.8333333333333333)/1.8333333333333333)/0.00012);
+  $('status').textContent='🚀 Ракета взлетает!';
+ }
  playSound('launch');
  startEngineSound();
-
  const rocket=$('rocket');
  rocket.classList.remove('departing','crashing');
  rocket.style.transition='none';
@@ -997,28 +1008,16 @@ function beginRound(){
  rocketPosition={x:-19,y:8};
  rocket.style.transform='translate3d(-19px,8px,0)';
  requestAnimationFrame(()=>{rocket.style.transition='';});
-
  drawChart();
-
  cancelAnimationFrame(timer);
 
- const roundStart=performance.now();
- // Рассчитываем длительность раунда заранее, чтобы ракета прошла
- // всё поле, а не зависала на одном месте из-за слежения камеры.
- const flightDuration=Math.max(250,Math.log((crash+0.8333333333333333)/1.8333333333333333)/0.00012);
- const flightWidth=Math.max(80,canvas.clientWidth-54);
-
  function animateRound(now){
-
   if(!playing)return;
-
-  // Положение рассчитывается от общего времени раунда, без накопления
-  // погрешности отдельных кадров и зависимости от частоты экрана.
-  const elapsed=Math.max(0,now-roundStart);
+  const elapsed=Math.max(0,(serverRound?Date.now():now)-roundStart);
   mult=1.8333333333333333*Math.exp(elapsed*0.00012)-0.8333333333333333;
   updateDemoPlayers();
   const progress=Math.min(1,elapsed/flightDuration);
-  const x=progress*flightWidth;
+  const x=progress*Math.max(80,canvas.clientWidth-54);
   updateEngineSound(mult);
   const soundMilestones=[1.5,2,3,5,7];
   for(const milestone of soundMilestones){
@@ -1027,52 +1026,83 @@ function beginRound(){
     playSound('tick');
    }
   }
-
-  if(mult>=crash){
-
+  if(!serverRound&&mult>=crash){
    mult=crash;
    points.push({y:mult,x});
-   drawChart();
-   update();
-   animateCrash();
-   return;
+   drawChart();update();animateCrash();return;
   }
-
   points.push({y:mult,x});
-  drawChart();
-  update();
-
+  drawChart();update();
   timer=requestAnimationFrame(animateRound);
  }
-
  timer=requestAnimationFrame(animateRound);
-
  update();
-
 }
 
-function cashOut(){
+async function checkServerRound(){
+ if(!serverRound||!authToken||!playing)return;
+ try{
+  const response=await fetch(API_BASE+'/api/round/state',{
+   headers:{'Authorization':'Bearer '+authToken}
+  });
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.error||'Round state unavailable');
+  balance=Number(data.balance);
+  if(data.status==='lost'){
+   clearInterval(serverPoll);serverPoll=null;
+   crash=Number(data.crash_multiplier||data.multiplier);
+   mult=crash;
+   const elapsed=Math.max(0,Date.now()-serverRoundStartedAt);
+   const duration=Math.max(250,elapsed);
+   const x=Math.min(1,elapsed/13080)*Math.max(80,canvas.clientWidth-54);
+   points.push({y:mult,x});
+   drawChart();update();animateCrash();
+   return;
+  }
+  update();
+ }catch(error){
+  console.warn('ROCKETGRAM round status check failed:',error);
+ }
+}
 
+async function cashOut(){
  if(!playing||!betPlaced)return;
-
- let payout=bet*mult;
-
+ if(serverRound){
+  $('cash').disabled=true;
+  try{
+   const response=await fetch(API_BASE+'/api/round/cashout',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+authToken},
+    body:'{}'
+   });
+   const data=await response.json();
+   if(!response.ok||!data.ok){
+    if(data.balance!==undefined)balance=Number(data.balance);
+    if(data.crashed){
+     clearInterval(serverPoll);serverPoll=null;
+     crash=Number(data.multiplier||mult);
+     mult=crash;update();animateCrash();
+     return;
+    }
+    throw new Error(data.error||'Cashout failed');
+   }
+   balance=Number(data.balance);
+   betPlaced=false;
+   $('status').textContent='🎉 Выигрыш: '+Number(data.payout).toFixed(2)+' монет';
+   update();
+  }catch(error){
+   console.error('ROCKETGRAM cashout error:',error);
+   $('status').textContent='⚠️ Не удалось забрать выигрыш: '+error.message;
+   $('cash').disabled=false;
+  }
+  return;
+ }
+ const payout=bet*mult;
  balance+=payout;
-
  betPlaced=false;
-
- saveWallet();
-
- $('status').textContent=
-
-  '🎉 Выигрыш: '+payout.toFixed(2)+' монет';
-
+ $('status').textContent='🎉 Выигрыш: '+payout.toFixed(2)+' монет';
  $('cash').disabled=true;
-
- // История хранит итоговый коэффициент каждого раунда.
-
  update();
-
 }
 
 function animateCrash(){
@@ -1128,32 +1158,19 @@ function animateCrash(){
 }
 
 function endGame(){
-
  playing=false;
-
  cancelAnimationFrame(timer);
-
+ clearInterval(serverPoll);serverPoll=null;
  $('cash').disabled=true;
-
  if(betPlaced){
-
   $('status').textContent='💥 Краш! Ставка проиграна';
-
   betPlaced=false;
-  saveWallet();
-
  }else{
-
   $('status').textContent='💥 Краш на '+mult.toFixed(2)+'x';
-
  }
-
  addHistory(mult);
-
  update();
-
  scheduleNextRound();
-
 }
 
 function addHistory(value){
