@@ -518,7 +518,7 @@ async function initTelegramWebApp(){
  }catch(error){
   console.error('ROCKETGRAM auth error:',error);
   profileName.textContent='Ошибка подключения';
-  $('status').textContent='Не удалось подключить профиль. Попробуй закрыть и снова открыть игру.';
+  $('status').textContent='Ошибка подключения: '+(error&&error.message?error.message:'неизвестная ошибка')+'. Напиши, что здесь указано.';
  }
 }
 
