@@ -1094,10 +1094,11 @@ async function initTelegramWebApp(){
    return;
   }
   $('status').textContent='Подключаем профиль Telegram...';
+  // Form encoding preserves the exact signed Telegram initData while
+  // avoiding JSON-triggered CORS preflights on older Android WebViews.
   const response=await fetchAuthWithRetry(API_BASE+'/api/auth',{
    method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({initData:tg.initData})
+   body:new URLSearchParams({initData:tg.initData})
   });
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.error||'Ошибка авторизации');
