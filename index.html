@@ -399,6 +399,8 @@ placeholder="Размер ставки">
 <script>
 
 let balance=1000,bet=0,mult=1,crash=0,timer=null;
+const API_BASE='https://rocketgram-bot.onrender.com';
+let authToken=null,walletReady=false;
 let demoPlayers=[];
 const demoNames=['NovaFox','PixelRay','LunaJet','MaxVolt','SkyByte','TurboCat','NeonWolf','AstroMia'];
 function renderDemoPlayers(){
@@ -473,31 +475,71 @@ let rocketPosition={x:-19,y:8};
 
 const $=id=>document.getElementById(id);
 
-function initTelegramWebApp(){
+async function initTelegramWebApp(){
  const profileName=$('telegram-profile-name');
  const avatar=$('telegram-avatar');
  const tg=window.Telegram&&window.Telegram.WebApp;
  if(!tg){
   profileName.textContent='Предпросмотр в браузере';
+  walletReady=true;
+  scheduleNextRound();
   return;
  }
  try{
   tg.ready();
   tg.expand();
-  const user=tg.initDataUnsafe&&tg.initDataUnsafe.user;
-  if(!user){
-   profileName.textContent='Откройте через Telegram';
+  if(!tg.initData){
+   profileName.textContent='Откройте игру через кнопку Telegram';
+   $('status').textContent='Не удалось получить данные Telegram. Закрой и снова открой игру через бота.';
    return;
   }
+  $('status').textContent='Подключаем профиль Telegram...';
+  const response=await fetch(API_BASE+'/api/auth',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({initData:tg.initData})
+  });
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.error||'Ошибка авторизации');
+  authToken=data.token;
+  balance=Number(data.balance);
+  walletReady=true;
+  const user=data.user||{};
   const fullName=[user.first_name,user.last_name].filter(Boolean).join(' ').trim();
-  profileName.textContent=fullName|| (user.username?'@'+user.username:'Игрок Telegram');
+  profileName.textContent=fullName||(user.username?'@'+user.username:'Игрок Telegram');
   if(user.photo_url){
    avatar.src=user.photo_url;
    avatar.alt='Аватар '+profileName.textContent;
    avatar.classList.add('visible');
   }
+  $('status').textContent='✅ Профиль подключён. Можно играть!';
+  update();
+  scheduleNextRound();
  }catch(error){
-  profileName.textContent='Telegram WebApp';
+  console.error('ROCKETGRAM auth error:',error);
+  profileName.textContent='Ошибка подключения';
+  $('status').textContent='Не удалось подключить профиль. Попробуй закрыть и снова открыть игру.';
+ }
+}
+
+async function saveWallet(){
+ if(!authToken)return;
+ try{
+  const response=await fetch(API_BASE+'/api/wallet',{
+   method:'POST',
+   headers:{
+    'Content-Type':'application/json',
+    'Authorization':'Bearer '+authToken
+   },
+   body:JSON.stringify({balance})
+  });
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.error||'Wallet sync failed');
+  balance=Number(data.balance);
+  update();
+ }catch(error){
+  console.error('ROCKETGRAM wallet sync error:',error);
+  $('status').textContent='⚠️ Не удалось сохранить баланс. Проверь соединение и перезапусти игру.';
  }
 }
 
@@ -891,6 +933,8 @@ function startGame(){
 
  betPlaced=true;
 
+ saveWallet();
+
  $('start').disabled=true;
 
  $('status').textContent='✅ Ставка принята!';
@@ -999,6 +1043,8 @@ function cashOut(){
 
  betPlaced=false;
 
+ saveWallet();
+
  $('status').textContent=
 
   '🎉 Выигрыш: '+payout.toFixed(2)+' монет';
@@ -1076,6 +1122,7 @@ function endGame(){
   $('status').textContent='💥 Краш! Ставка проиграна';
 
   betPlaced=false;
+  saveWallet();
 
  }else{
 
@@ -1115,8 +1162,6 @@ window.addEventListener('resize',resizeCanvas);
 resizeCanvas();
 
 initTelegramWebApp();
-
-scheduleNextRound();
 
 </script>
 
