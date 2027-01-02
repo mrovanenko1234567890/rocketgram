@@ -85,7 +85,7 @@ header{
 .game.crash-impact{animation:crashShake .58s ease-out}
 .game.crash-impact::after{
  content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
- background:radial-gradient(circle at 92% 9%,
+ background:radial-gradient(circle at var(--crash-x,92%) var(--crash-y,9%),
   rgba(255,255,255,.95) 0%,rgba(255,183,92,.62) 5%,
   rgba(255,100,65,.22) 17%,transparent 38%);
  animation:crashFlash .72s ease-out forwards;
@@ -526,9 +526,11 @@ let playing=false,betPlaced=false;
 let bettingOpen=false,nextTimer=null,countdownInterval=null,countdownValue=3;
 let soundEnabled=true,audioContext=null,lastSoundMilestone=0;
 
-let points=[];
+let flightElapsed=0,flightVisible=false;
 let crashLineProgress=null;
-let rocketPosition={x:-19,y:8};
+let rocketPosition={x:0,y:0};
+let flightHudAt=-Infinity,engineAt=-Infinity;
+let cashoutPending=false,roundGeneration=0,serverPollGeneration=null;
 
 const $=id=>document.getElementById(id);
 
@@ -625,159 +627,102 @@ async function saveWallet(){
 const canvas=$('chart');
 
 const ctx=canvas.getContext('2d');
+let chartWidth=0,chartHeight=0,rocketWidth=92,rocketHeight=54;
+
+// The chart uses elapsed time, not one stored point per animation frame.
+const FLIGHT_TIME_SCALE=5600;
+const CHART_SEGMENTS=64;
+function worldPoint(elapsed){
+ const t=Math.max(0,elapsed)/FLIGHT_TIME_SCALE;
+ return {x:t,y:.16*t+.65*(t+.6*Math.expm1(-t/.6))};
+}
+function followAxis(value,threshold){
+ const range=1-threshold;
+ const excess=Math.max(0,value-threshold);
+ // Continuous position and velocity as the camera starts following.
+ return excess>0?excess*excess/(range+excess):0;
+}
+function flightGeometry(elapsed,w,h){
+ const startX=Math.min(43,w*.17),bottom=h-45;
+ const width=Math.max(1,w-startX-48),height=Math.max(1,bottom-72);
+ const tip=worldPoint(elapsed);
+ const cameraX=followAxis(tip.x,.52);
+ const cameraY=followAxis(tip.y,.48);
+ const project=p=>({
+  x:startX+(p.x-cameraX)*width,
+  y:bottom-(p.y-cameraY)*height
+ });
+ return {startX,bottom,width,height,cameraX,cameraY,tip:project(tip),project};
+}
 
 function resizeCanvas(){
-
- const rect=canvas.getBoundingClientRect();
-
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ chartWidth=w;chartHeight=h;
+ rocketWidth=$('rocket').offsetWidth;rocketHeight=$('rocket').offsetHeight;
  const dpr=window.devicePixelRatio||1;
-
- canvas.width=rect.width*dpr;
-
- canvas.height=rect.height*dpr;
-
- ctx.setTransform(dpr,0,0,dpr,0,0);
-
+ const pixelW=Math.max(1,Math.round(w*dpr)),pixelH=Math.max(1,Math.round(h*dpr));
+ if(canvas.width!==pixelW||canvas.height!==pixelH){
+  canvas.width=pixelW;canvas.height=pixelH;
+ }
+ ctx.setTransform(pixelW/Math.max(1,w),0,0,pixelH/Math.max(1,h),0,0);
  drawChart();
-
 }
 
 function drawChart(){
-
- const w=canvas.clientWidth;
- const h=canvas.clientHeight;
-
+ const w=chartWidth,h=chartHeight;
+ if(!w||!h)return;
+ const elapsed=flightElapsed+(crashLineProgress===null?0:1120*crashLineProgress);
+ const g=flightGeometry(elapsed,w,h);
  ctx.clearRect(0,0,w,h);
 
- // Сетка игрового поля
+ // The grid scrolls with the camera, so even long flights keep moving.
+ const grid=40;
+ const offsetX=-(g.cameraX*g.width)%grid;
+ const offsetY=(g.cameraY*g.height)%grid;
+ ctx.beginPath();
+ for(let x=offsetX;x<=w;x+=grid){ctx.moveTo(x,0);ctx.lineTo(x,h);}
+ for(let y=offsetY;y<=h;y+=grid){ctx.moveTo(0,y);ctx.lineTo(w,y);}
  ctx.strokeStyle='rgba(100,160,220,.10)';
  ctx.lineWidth=1;
+ ctx.stroke();
+ if(!flightVisible)return;
 
- for(let x=0;x<w;x+=40){
-  ctx.beginPath();ctx.moveTo(x,0);
-  ctx.lineTo(x,h);ctx.stroke();
+ // Sample only the visible stretch, using a fixed number of segments.
+ const from=Math.min(elapsed,Math.max(0,(g.cameraX-(g.startX+8)/g.width)*FLIGHT_TIME_SCALE));
+ const coords=[];
+ for(let i=0;i<=CHART_SEGMENTS;i++){
+  coords.push(g.project(worldPoint(from+(elapsed-from)*i/CHART_SEGMENTS)));
  }
-
- for(let y=0;y<h;y+=40){
-  ctx.beginPath();ctx.moveTo(0,y);
-  ctx.lineTo(w,y);ctx.stroke();
+ const first=coords[0],last=g.tip;
+ function trace(){
+  ctx.moveTo(first.x,first.y);
+  for(let i=1;i<coords.length;i++)ctx.lineTo(coords[i].x,coords[i].y);
  }
-
- if(points.length<1)return;
-
- // Не прокручиваем график под ракетой: весь полёт проходит
- // по игровому полю от нижнего левого к верхнему правому углу.
- const step=1.8;
- const offset=0;
-
- // Масштаб плавно отдаляется по мере роста множителя.
- const maxY=8;
- const chartBottom=h-44;
- const chartTop=72;
- const chartHeight=chartBottom-chartTop;
-
- // Траектория должна заметно загибаться вверх даже на низких
- // множителях: высота нормируется по текущему крашу, а не по 8x.
- const flightWidth=Math.max(80,w-54);
- const crashRange=Math.max(0.01,crash-1);
- const coords=points.map((p,i)=>{
-  const pointX=p.x??i*step;
-  const progress=Math.max(0,Math.min(1,(p.y-1)/crashRange));
-  const curvedRise=0.76*Math.pow(progress,0.72);
-  return {
-   x:27+pointX-offset,
-   y:chartBottom-curvedRise*chartHeight
-  };
- });
-
- // Не даём линии и заливке выходить за границы игрового поля.
- ctx.save();
+ const baseline=g.bottom+g.cameraY*g.height;
  ctx.beginPath();
- ctx.rect(0,0,w,h);
- ctx.clip();
-
- // Плавная кривая через середины соседних точек.
- function traceSmoothPath(list){
-  if(!list.length)return;
-  ctx.moveTo(list[0].x,list[0].y);
-  if(list.length===2){ctx.lineTo(list[1].x,list[1].y);return;}
-  for(let i=1;i<list.length-1;i++){
-   const mx=(list[i].x+list[i+1].x)/2;
-   const my=(list[i].y+list[i+1].y)/2;
-   ctx.quadraticCurveTo(list[i].x,list[i].y,mx,my);
-  }
-  const last=list[list.length-1];
-  ctx.lineTo(last.x,last.y);
- }
-
- // Заливка повторяет ту же плавную кривую.
- ctx.beginPath();
- ctx.moveTo(coords[0].x,chartBottom);
- ctx.lineTo(coords[0].x,coords[0].y);
- traceSmoothPath(coords);
- ctx.lineTo(coords[coords.length-1].x,chartBottom);
+ trace();
+ ctx.lineTo(last.x,baseline);
+ ctx.lineTo(first.x,baseline);
  ctx.closePath();
  ctx.fillStyle='rgba(25,210,160,.12)';
  ctx.fill();
 
  ctx.beginPath();
- traceSmoothPath(coords);
- ctx.strokeStyle='#20e5a0';
- ctx.lineWidth=3;
- ctx.shadowColor='#20e5a0';
- ctx.shadowBlur=12;
- ctx.stroke();
- ctx.shadowBlur=0;
+ trace();
+ ctx.lineJoin='round';ctx.lineCap='round';
+ // A lightweight layered glow instead of recomputing a large canvas blur.
+ ctx.strokeStyle='rgba(32,229,160,.12)';ctx.lineWidth=11;ctx.stroke();
+ ctx.strokeStyle='rgba(32,229,160,.22)';ctx.lineWidth=6;ctx.stroke();
+ ctx.strokeStyle='#20e5a0';ctx.lineWidth=3;ctx.stroke();
 
- // Продолжение зелёной траектории в верхний правый угол при краше.
- const last=coords[coords.length-1];
- if(crashLineProgress!==null){
-  const end={x:w-10,y:12};
-  // Поднимаем траекторию сразу, чтобы она не тянулась низко перед углом.
-  const span=end.x-last.x;
-  const control1={x:last.x+span*.22,y:Math.max(14,last.y-h*.34)};
-  const control2={x:end.x-span*.22,y:Math.max(8,h*.035)};
-  const steps=Math.max(2,Math.ceil(36*crashLineProgress));
-  const extension=[];
-  for(let i=0;i<=steps;i++){
-   const t=crashLineProgress*i/steps;
-   const mt=1-t;
-   const x=mt*mt*mt*last.x+3*mt*mt*t*control1.x+3*mt*t*t*control2.x+t*t*t*end.x;
-   const y=mt*mt*mt*last.y+3*mt*mt*t*control1.y+3*mt*t*t*control2.y+t*t*t*end.y;
-   extension.push({x,y});
-  }
-
-  // Продлеваем и зелёную заливку под новой частью траектории.
-  ctx.beginPath();
-  ctx.moveTo(last.x,chartBottom);
-  ctx.lineTo(last.x,last.y);
-  extension.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));
-  ctx.lineTo(extension[extension.length-1].x,chartBottom);
-  ctx.closePath();
-  ctx.fillStyle='rgba(25,210,160,.20)';
-  ctx.fill();
-
-  ctx.beginPath();
-  traceSmoothPath(extension);
-  ctx.strokeStyle='#20e5a0';
-  ctx.lineWidth=3;
-  ctx.shadowColor='#20e5a0';
-  ctx.shadowBlur=12;
-  ctx.stroke();
-  ctx.shadowBlur=0;
- }
  ctx.beginPath();
- ctx.arc(last.x,last.y,5,0,Math.PI*2);
+ ctx.arc(last.x,last.y,4,0,Math.PI*2);
  ctx.fillStyle='#52d6ff';
  ctx.fill();
 
  const rocket=$('rocket');
- if(!rocket.classList.contains('departing')){
-  rocketPosition={x:last.x-46,y:-(h-last.y-27)};
-  rocket.style.transform=`translate3d(${rocketPosition.x}px,${rocketPosition.y}px,0)`;
- }
-
- ctx.restore();
+ rocketPosition={x:last.x-rocketWidth/2,y:last.y-h+rocketHeight/2};
+ rocket.style.transform='translate3d('+rocketPosition.x+'px,'+rocketPosition.y+'px,0)';
 }
 
 function getAudioContext(){
@@ -966,7 +911,7 @@ function update(){
  });
 
  $('start').disabled=!bettingOpen||betPlaced;
- $('cash').disabled=!playing||!betPlaced;
+ $('cash').disabled=!playing||!betPlaced||cashoutPending;
 
 }
 
@@ -1036,16 +981,20 @@ async function beginRound(){
  crash=8;
  $('mult').classList.remove('medium','high','crashed');
  $('mult').classList.add('rising');
- points=[{y:1,x:0}];
+ flightElapsed=0;
+ flightVisible=false;
  crashLineProgress=null;
+ flightHudAt=-Infinity;
+ engineAt=-Infinity;
+ cashoutPending=false;
+ const generation=++roundGeneration;
  $('start').disabled=true;
- $('cash').disabled=!betPlaced;
+ $('cash').disabled=true;
  $('status').textContent='🚀 Подключаем раунд...';
  lastSoundMilestone=0;
 
  serverRound=!!authToken;
  let roundStart=performance.now();
- let flightDuration=13080;
  if(serverRound){
   try{
    const roundRequestId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
@@ -1058,11 +1007,12 @@ async function beginRound(){
    if(!response.ok||!data.ok)throw new Error(data.error||'Не удалось начать раунд');
    balance=Number(data.balance);
    serverRoundStartedAt=Number(data.started_at)*1000;
-   roundStart=serverRoundStartedAt;
+   // Anchor server time once, then use a monotonic animation clock.
+   roundStart=performance.now()-Math.max(0,Date.now()-serverRoundStartedAt);
    update();
    $('status').textContent=betPlaced?'🚀 Ставка на сервере принята!':'🚀 Ракета взлетает!';
    clearInterval(serverPoll);
-   serverPoll=setInterval(checkServerRound,250);
+   serverPoll=setInterval(()=>checkServerRound(generation),250);
   }catch(error){
    console.error('ROCKETGRAM round start error:',error);
    playing=false;
@@ -1074,7 +1024,6 @@ async function beginRound(){
   }
  }else{
   crash=1+Math.random()*7;
-  flightDuration=Math.max(250,Math.log((crash+0.8333333333333333)/1.8333333333333333)/0.00012);
   $('status').textContent='🚀 Ракета взлетает!';
  }
  playSound('launch');
@@ -1082,72 +1031,80 @@ async function beginRound(){
  const rocket=$('rocket');
  rocket.classList.remove('departing','crashing');
  rocket.style.transition='none';
- rocket.style.transform='';
  rocket.style.opacity='1';
  rocket.style.visibility='visible';
- rocketPosition={x:-19,y:8};
- rocket.style.transform='translate3d(-19px,8px,0)';
- requestAnimationFrame(()=>{rocket.style.transition='';});
+ flightVisible=true;
  drawChart();
  cancelAnimationFrame(timer);
 
  function animateRound(now){
-  if(!playing)return;
-  const elapsed=Math.max(0,(serverRound?Date.now():now)-roundStart);
-  mult=1.8333333333333333*Math.exp(elapsed*0.00012)-0.8333333333333333;
-  updateDemoPlayers();
-  const progress=Math.min(1,elapsed/flightDuration);
-  const x=progress*Math.max(80,canvas.clientWidth-54);
-  updateEngineSound(mult);
-  const soundMilestones=[1.5,2,3,5,7];
-  for(const milestone of soundMilestones){
-   if(mult>=milestone&&lastSoundMilestone<milestone){
-    lastSoundMilestone=milestone;
-    playSound('tick');
-   }
-  }
+  if(!playing||generation!==roundGeneration)return;
+  flightElapsed=Math.max(flightElapsed,Math.max(0,now-roundStart));
+  mult=1.8333333333333333*Math.exp(flightElapsed*0.00012)-0.8333333333333333;
   if(!serverRound&&mult>=crash){
    mult=crash;
-   points.push({y:mult,x});
-   drawChart();update();animateCrash();return;
+   // Stop at the precise local crash point, without advancing another frame.
+   flightElapsed=Math.log((crash+0.8333333333333333)/1.8333333333333333)/0.00012;
+   drawChart();animateCrash();return;
   }
-  points.push({y:mult,x});
-  drawChart();update();
+  drawChart();
+  // Keep the rocket/line at display refresh rate; update the DOM and audio
+  // separately so slower mobile WebViews have less work on each frame.
+  if(now-flightHudAt>=50){
+   flightHudAt=now;
+   updateDemoPlayers();
+   update();
+  }
+  if(now-engineAt>=120){
+   engineAt=now;
+   updateEngineSound(mult);
+   const soundMilestones=[1.5,2,3,5,7];
+   for(const milestone of soundMilestones){
+    if(mult>=milestone&&lastSoundMilestone<milestone){
+     lastSoundMilestone=milestone;
+     playSound('tick');
+    }
+   }
+  }
   timer=requestAnimationFrame(animateRound);
  }
  timer=requestAnimationFrame(animateRound);
  update();
 }
 
-async function checkServerRound(){
- if(!serverRound||!authToken||!playing)return;
+async function checkServerRound(generation){
+ if(!serverRound||!authToken||!playing||serverPollGeneration===generation||generation!==roundGeneration)return;
+ serverPollGeneration=generation;
  try{
   const response=await fetch(API_BASE+'/api/round/state',{
    headers:{'Authorization':'Bearer '+authToken}
   });
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.error||'Round state unavailable');
+  if(generation!==roundGeneration||!playing)return;
   balance=Number(data.balance);
   if(data.status==='lost'){
    clearInterval(serverPoll);serverPoll=null;
    crash=Number(data.crash_multiplier||data.multiplier);
    mult=crash;
-   const elapsed=Math.max(0,Date.now()-serverRoundStartedAt);
-   const duration=Math.max(250,elapsed);
-   const x=Math.min(1,elapsed/13080)*Math.max(80,canvas.clientWidth-54);
-   points.push({y:mult,x});
-   drawChart();update();animateCrash();
+   // The server owns the crash multiplier. Preserve the current visual
+   // position to avoid snapping backward when the response arrives.
+   animateCrash();
    return;
   }
   update();
  }catch(error){
   console.warn('ROCKETGRAM round status check failed:',error);
+ }finally{
+  if(serverPollGeneration===generation)serverPollGeneration=null;
  }
 }
 
 async function cashOut(){
- if(!playing||!betPlaced)return;
+ if(!playing||!betPlaced||cashoutPending)return;
  if(serverRound){
+  cashoutPending=true;
+  const generation=roundGeneration;
   $('cash').disabled=true;
   try{
    const response=await fetch(API_BASE+'/api/round/cashout',{
@@ -1156,12 +1113,13 @@ async function cashOut(){
     body:'{}'
    });
    const data=await response.json();
+   if(generation!==roundGeneration)return;
    if(!response.ok||!data.ok){
     if(data.balance!==undefined)balance=Number(data.balance);
     if(data.crashed){
      clearInterval(serverPoll);serverPoll=null;
      crash=Number(data.multiplier||mult);
-     mult=crash;update();animateCrash();
+     if(generation===roundGeneration&&playing){mult=crash;animateCrash();}
      return;
     }
     throw new Error(data.error||'Cashout failed');
@@ -1173,8 +1131,9 @@ async function cashOut(){
    update();
   }catch(error){
    console.error('ROCKETGRAM cashout error:',error);
-   $('status').textContent='⚠️ Не удалось забрать выигрыш: '+error.message;
-   $('cash').disabled=false;
+   if(generation===roundGeneration&&playing)$('status').textContent='⚠️ Не удалось забрать выигрыш: '+error.message;
+  }finally{
+   if(generation===roundGeneration){cashoutPending=false;update();}
   }
   return;
  }
@@ -1188,47 +1147,43 @@ async function cashOut(){
 }
 
 function animateCrash(){
+ if(!playing||crashLineProgress!==null)return;
 
+ // Freeze the authoritative multiplier immediately. The departing rocket
+ // and the line now share one animation, rather than two independent timers.
+ playing=false;
+ cancelAnimationFrame(timer);
+ clearInterval(serverPoll);serverPoll=null;
+ $('cash').disabled=true;
  finishDemoPlayers();
+ update();
  $('mult').classList.remove('rising','medium','high');
  $('mult').classList.add('crashed');
  stopEngineSound();
  playSound('crash');
  const rocket=$('rocket');
- const {x,y}=rocketPosition;
-
- // Продолжаем зелёную линию к точке завершения раунда.
- crashLineProgress=0;
- const lineStarted=performance.now();
- function extendCrashLine(now){
-  crashLineProgress=Math.min(1,(now-lineStarted)/1120);
-  drawChart();
-  if(crashLineProgress<1)requestAnimationFrame(extendCrashLine);
- }
- requestAnimationFrame(extendCrashLine);
-
- // Короткая вспышка в момент столкновения.
  const gameField=document.querySelector('.game');
+ const tip=flightGeometry(flightElapsed,chartWidth,chartHeight).tip;
+ gameField.style.setProperty('--crash-x',tip.x+'px');
+ gameField.style.setProperty('--crash-y',tip.y+'px');
  gameField.classList.remove('crash-impact');
  void gameField.offsetWidth;
  gameField.classList.add('crash-impact');
  setTimeout(()=>gameField.classList.remove('crash-impact'),520);
 
- // Небольшой импульс и растворение ракеты внутри игрового поля.
+ crashLineProgress=0;
  rocket.classList.add('departing');
  rocket.style.transition='none';
  rocket.style.visibility='visible';
- const flightStarted=performance.now();
- const flightDuration=850;
- function fadeAtCrash(now){
-  const progress=Math.min(1,(now-flightStarted)/flightDuration);
-  const eased=1-Math.pow(1-progress,2);
-  const fadeProgress=Math.max(0,Math.min(1,progress/.82));
-  const fade=fadeProgress*fadeProgress*(3-2*fadeProgress);
-  rocket.style.transform=`translate3d(${x+18*eased}px,${y-22*eased}px,0) scale(${1-.16*eased}) rotate(${-7*eased}deg)`;
-  rocket.style.opacity=String(1-fade);
+ const started=performance.now();
+ function depart(now){
+  const progress=Math.min(1,Math.max(0,(now-started)/1120));
+  crashLineProgress=progress;
+  drawChart();
+  const fade=Math.min(1,progress/.88);
+  rocket.style.opacity=String(1-fade*fade*(3-2*fade));
   if(progress<1){
-   requestAnimationFrame(fadeAtCrash);
+   requestAnimationFrame(depart);
   }else{
    rocket.style.opacity='0';
    rocket.style.visibility='hidden';
@@ -1236,7 +1191,7 @@ function animateCrash(){
    endGame();
   }
  }
- requestAnimationFrame(fadeAtCrash);
+ requestAnimationFrame(depart);
 }
 
 function endGame(){
@@ -1276,6 +1231,7 @@ function addHistory(value){
 }
 
 window.addEventListener('resize',resizeCanvas);
+if(window.ResizeObserver)new ResizeObserver(resizeCanvas).observe(canvas);
 
 resizeCanvas();
 
