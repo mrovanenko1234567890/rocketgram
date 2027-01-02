@@ -711,7 +711,7 @@ function getAudioContext(){
 
 let engineSound=null;
 
-function playSound(type){
+function playSoundUnsafe(type){
  if(!soundEnabled)return;
  const audio=getAudioContext();
  if(!audio)return;
@@ -772,7 +772,7 @@ function playSound(type){
  master.gain.setValueAtTime(1,now);
 }
 
-function startEngineSound(){
+function startEngineSoundUnsafe(){
  stopEngineSound();
  if(!soundEnabled)return;
  const audio=getAudioContext();
@@ -813,7 +813,7 @@ function startEngineSound(){
  engineSound={output,body,air,wobble,bodyFilter,airFilter};
 }
 
-function updateEngineSound(value){
+function updateEngineSoundUnsafe(value){
  if(!engineSound||!audioContext)return;
  const now=audioContext.currentTime;
  const intensity=Math.max(0,Math.min(1,(value-1)/7));
@@ -823,7 +823,7 @@ function updateEngineSound(value){
  engineSound.airFilter.frequency.setTargetAtTime(520+intensity*520,now,.25);
 }
 
-function stopEngineSound(){
+function stopEngineSoundUnsafe(){
  if(!engineSound||!audioContext)return;
  const current=engineSound;
  engineSound=null;
@@ -833,6 +833,24 @@ function stopEngineSound(){
  setTimeout(()=>{
   try{current.body.stop();current.air.stop();current.wobble.stop();}catch(e){}
  },450);
+}
+
+
+function playSound(type){
+ try{return playSoundUnsafe(type);}
+ catch(error){console.warn('ROCKETGRAM sound disabled:',error);soundEnabled=false;}
+}
+function startEngineSound(){
+ try{return startEngineSoundUnsafe();}
+ catch(error){console.warn('ROCKETGRAM engine sound disabled:',error);soundEnabled=false;engineSound=null;}
+}
+function updateEngineSound(value){
+ try{return updateEngineSoundUnsafe(value);}
+ catch(error){console.warn('ROCKETGRAM engine update skipped:',error);engineSound=null;soundEnabled=false;}
+}
+function stopEngineSound(){
+ try{return stopEngineSoundUnsafe();}
+ catch(error){console.warn('ROCKETGRAM engine stop skipped:',error);engineSound=null;}
 }
 
 function toggleSound(){
