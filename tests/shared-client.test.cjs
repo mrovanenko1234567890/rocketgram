@@ -70,13 +70,13 @@ a.snap(state({...second,round_id:3,server_time:1018,started_at:1021}));assert.eq
 const delayed=createClient(1000);
 delayed.snap(state({phase:'flight',server_time:1008,started_at:1003,multiplier:3.0}));
 delayed.frame(1100);
-assert.equal(delayed.get('mult').textContent,'3.00x');
+assert.ok(delayed.run('mult')<3.0&&delayed.run('mult')>2.8);
 delayed.setTime(1450);
 delayed.snap(state({phase:'flight',server_time:1008.45,started_at:1003,multiplier:3.4}));
 delayed.frame(1600);
-assert.ok(delayed.run('mult')>=3&&delayed.run('mult')<=3.4);
+assert.ok(delayed.run('mult')>=2.8&&delayed.run('mult')<=3.4);
 delayed.frame(1900);
-assert.equal(delayed.get('mult').textContent,'3.40x');
+assert.ok(delayed.run('mult')>3.1&&delayed.run('mult')<=3.4);
 delayed.setTime(2000);
 delayed.snap(state({phase:'flight',server_time:1014,started_at:1003,multiplier:6.50}));
 let prior=delayed.run('mult');
@@ -103,4 +103,31 @@ for(const [live,stop] of [[1.00,1.01],[1.23,1.24],[2.99,3.00],[7.98,7.99]]){
  assert.equal(x.get('mult').textContent,stop.toFixed(2)+'x');
  assert.equal(x.get('history').children[0].textContent,stop.toFixed(2)+'x');
 }
-console.log('PASS client: common countdown/flight on different clocks, authoritative balances, separate wagers, stale packet rejection, crash/departure, history dedup, deadline and recovery, delayed crash snapshots and exact confirmed coefficients');
+// Jittered delivery: maintain positive movement on all animation frames
+// during typical 450–650ms snapshot gaps, with no overshoot or backtracking.
+const smooth=createClient(1000);
+const mAt=t=>1.8333333333333333*Math.exp(t*.00012)-.8333333333333333;
+let actualElapsed=1000,arrival=1000;
+smooth.snap(state({phase:'flight',server_time:1004,multiplier:mAt(actualElapsed)}));
+let previousElapsed=smooth.run('flightElapsed');
+let previousSpeed=0;
+for(const gap of [520,590,480,630,550,600,490,580]){
+ for(let dt=16;dt<gap;dt+=16){
+  smooth.frame(arrival+dt);
+  const x=smooth.run('flightElapsed');
+  assert.ok(x>previousElapsed,'animation paused during normal packet gap');
+  assert.ok(x<=smooth.run('confirmedFlightElapsed')+1e-8,'visual went past confirmation');
+  assert.ok(x-previousElapsed<60,'large per-frame jump');
+  previousElapsed=x;
+ }
+ arrival+=gap;actualElapsed+=gap;
+ smooth.setTime(arrival);
+ smooth.snap(state({phase:'flight',server_time:1003+actualElapsed/1000,multiplier:mAt(actualElapsed)}));
+}
+smooth.frame(arrival+5000);
+assert.ok(smooth.run('mult')<=mAt(actualElapsed)+1e-10);
+const exact=mAt(actualElapsed+80);
+smooth.snap(state({phase:'crashed',server_time:1003+(actualElapsed+80)/1000,multiplier:exact,crash_multiplier:exact,history:[{round_id:1,multiplier:exact}]}));
+assert.equal(smooth.get('mult').textContent,exact.toFixed(2)+'x');
+assert.equal(smooth.get('history').children[0].textContent,exact.toFixed(2)+'x');
+console.log('PASS client: common countdown/flight on different clocks, authoritative balances, separate wagers, stale packet rejection, crash/departure, history dedup, deadline and recovery, delayed crash snapshots and exact confirmed coefficients, smooth jittered flight');

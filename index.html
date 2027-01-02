@@ -517,26 +517,40 @@ let soundEnabled=true,audioContext=null,lastSoundMilestone=0;
 
 let flightElapsed=0,flightVisible=false;
 let confirmedFlightElapsed=0,confirmedFlightMultiplier=1;
-let flightSampleFrom=0,flightSampleAt=0,flightSampleSpan=1;
+let flightSampleFrom=0,flightSampleAt=0,flightSampleSpan=1,flightSampleGap=0;
 function elapsedForMultiplier(value){
  return Math.max(0,Math.log((value+.8333333333333333)/1.8333333333333333)/.00012);
 }
 function resetFlightConfirmation(){
  confirmedFlightElapsed=0;confirmedFlightMultiplier=1;
- flightSampleFrom=0;flightSampleAt=0;flightSampleSpan=1;
+ flightSampleFrom=0;flightSampleAt=0;flightSampleSpan=1;flightSampleGap=0;
 }
 function acceptFlightSample(value,now,initial=false){
  if(!Number.isFinite(value)||value<1||value>8||value<confirmedFlightMultiplier)return;
  const target=elapsedForMultiplier(value);
- // Render only previously verified progress. Interpolate between samples
- // rather than estimating a future multiplier that could be past the crash.
+ const cadence=sharedMode?450:250;
+ if(initial||flightSampleGap===0){
+  flightSampleGap=cadence;
+ }else{
+  const gap=Math.max(80,Math.min(1200,now-flightSampleAt));
+  // Follow normal cadence; accommodate an unusually slow response without
+  // immediately speeding back up on a single short response.
+  flightSampleGap=flightSampleGap*.7+gap*.3;
+ }
+ // Reserve some confirmed movement for the next arrival. The old hard cap
+ // of 450ms finished early whenever a request took longer than expected,
+ // leaving the rocket stationary between every pair of network snapshots.
+ const recentGap=initial||flightSampleAt===0?cadence:Math.max(80,Math.min(1200,now-flightSampleAt));
+ flightSampleSpan=Math.min(1350,Math.max(cadence+150,flightSampleGap+180,recentGap+120));
+ if(initial){
+  // Join near the confirmed position, leaving a small buffer so flight
+  // begins moving immediately instead of waiting for the next snapshot.
+  flightElapsed=Math.max(0,target-Math.min(240,target));
+  mult=Math.min(value,1.8333333333333333*Math.exp(flightElapsed*.00012)-.8333333333333333);
+ }
  flightSampleFrom=flightElapsed;
- flightSampleSpan=Math.max(80,Math.min(sharedMode?450:250,now-flightSampleAt));
  flightSampleAt=now;
  confirmedFlightElapsed=target;confirmedFlightMultiplier=value;
- if(initial){
-  flightElapsed=target;flightSampleFrom=target;mult=value;
- }
 }
 function confirmedFlightFrame(now){
  const progress=Math.max(0,Math.min(1,(now-flightSampleAt)/flightSampleSpan));
@@ -766,7 +780,12 @@ async function pollSharedRound(){
  }catch(error){if(epoch===sharedPollEpoch)sharedFailure(error);}
  finally{
   sharedPollBusy=false;
-  if(epoch===sharedPollEpoch)scheduleSharedPoll();
+  if(epoch===sharedPollEpoch){
+   // Budget the request itself into the polling period instead of adding
+   // a full 450 ms pause after every response. Never overlap requests.
+   const delay=sharedNeedsSync?SHARED_POLL_MS:Math.max(100,SHARED_POLL_MS-(performance.now()-sent));
+   scheduleSharedPoll(delay);
+  }
  }
 }
 async function sharedAction(kind){
