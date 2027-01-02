@@ -1047,12 +1047,9 @@ async function beginRound(){
    playing=false;
    betPlaced=false;
    serverRound=false;
-   $('status').textContent='⚠️ ОШИБКА ЗАПУСКА: '+error.message+' — ставка не списана. Перезапусти игру после проверки.';
+   $('status').textContent='⚠️ Не удалось начать раунд: '+error.message;
    $('cash').disabled=true;
-   $('countdown').hidden=true;
-   $('start').disabled=true;
-   bettingOpen=false;
-   clearInterval(serverPoll);serverPoll=null;
+   scheduleNextRound();
    return;
   }
  }else{
