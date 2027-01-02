@@ -534,7 +534,7 @@ let crashLineProgress=null;
 let rocketPosition={x:0,y:0};
 let flightHudAt=-Infinity,engineAt=-Infinity;
 let cashoutPending=false,roundGeneration=0,serverPollGeneration=null;
-let pendingRoundStart=null,checkingRoundApi=false;
+let pendingRoundStart=null,checkingRoundApi=false,awaitingRoundResult=false;
 
 const $=id=>document.getElementById(id);
 
@@ -961,7 +961,7 @@ function update(){
 
  $('bet').disabled=!bettingOpen||betPlaced;
  $('start').disabled=!walletReady||!bettingOpen||betPlaced;
- $('cash').disabled=!playing||!betPlaced||cashoutPending;
+ $('cash').disabled=!playing||!betPlaced||cashoutPending||awaitingRoundResult;
 
 }
 
@@ -1040,6 +1040,7 @@ async function beginRound(){
  flightHudAt=-Infinity;
  engineAt=-Infinity;
  cashoutPending=false;
+ awaitingRoundResult=false;
  const generation=++roundGeneration;
  $('start').disabled=true;
  $('cash').disabled=true;
@@ -1100,7 +1101,21 @@ async function beginRound(){
  function animateRound(now){
   if(!playing||generation!==roundGeneration)return;
   flightElapsed=Math.max(flightElapsed,Math.max(0,now-roundStart));
+  if(serverRound){
+   // The server currently uses a maximum of 8x. Stop extrapolating at that
+   // ceiling if a network response is delayed; only the server settles bets.
+   const maxElapsed=Math.log((8+0.8333333333333333)/1.8333333333333333)/0.00012;
+   if(flightElapsed>=maxElapsed){
+    flightElapsed=maxElapsed;
+    if(!awaitingRoundResult){
+     awaitingRoundResult=true;
+     $('status').textContent='⌛ Получаем результат раунда с сервера...';
+     $('cash').disabled=true;
+    }
+   }
+  }
   mult=1.8333333333333333*Math.exp(flightElapsed*0.00012)-0.8333333333333333;
+  if(serverRound)mult=Math.min(8,mult);
   if(!serverRound&&mult>=crash){
    mult=crash;
    // Stop at the precise local crash point, without advancing another frame.
@@ -1140,10 +1155,17 @@ async function checkServerRound(generation){
    headers:{'Authorization':'Bearer '+authToken}
   });
   const data=await response.json();
+  if((response.status===404&&data.error==='No round found')||response.status===401){
+   if(generation!==roundGeneration||!playing)return;
+   cancelAnimationFrame(timer);clearInterval(serverPoll);serverPoll=null;
+   stopEngineSound();betPlaced=false;authToken=null;walletReady=false;
+   showConnectionError('⚠️ Сервер перезапущен. Подключитесь снова.');
+   return;
+  }
   if(!response.ok||!data.ok)throw new Error(data.error||'Round state unavailable');
   if(generation!==roundGeneration||!playing)return;
   balance=Number(data.balance);
-  if(data.status==='cashed_out'&&betPlaced){
+  if((data.status==='cashed_out'||data.outcome==='cashed_out')&&betPlaced){
    // The state response also confirms a successful cash-out if the POST reply was lost.
    betPlaced=false;
    if(myPlayer){myPlayer.status='won';myPlayer.payout=Number(data.payout);renderDemoPlayers();}
@@ -1167,7 +1189,7 @@ async function checkServerRound(generation){
 }
 
 async function cashOut(){
- if(!playing||!betPlaced||cashoutPending)return;
+ if(!playing||!betPlaced||cashoutPending||awaitingRoundResult)return;
  if(serverRound){
   cashoutPending=true;
   const generation=roundGeneration;
