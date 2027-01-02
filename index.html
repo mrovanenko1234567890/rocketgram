@@ -1048,10 +1048,11 @@ async function beginRound(){
  let flightDuration=13080;
  if(serverRound){
   try{
+   const roundRequestId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
    const response=await fetchAuthWithRetry(API_BASE+'/api/round/start',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+authToken},
-    body:JSON.stringify({bet:betPlaced?bet:0})
+    body:JSON.stringify({bet:betPlaced?bet:0,request_id:roundRequestId})
    });
    const data=await response.json();
    if(!response.ok||!data.ok)throw new Error(data.error||'Не удалось начать раунд');
