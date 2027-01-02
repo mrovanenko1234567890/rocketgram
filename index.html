@@ -516,6 +516,35 @@ let bettingOpen=false,nextTimer=null,countdownInterval=null,countdownValue=3;
 let soundEnabled=true,audioContext=null,lastSoundMilestone=0;
 
 let flightElapsed=0,flightVisible=false;
+let confirmedFlightElapsed=0,confirmedFlightMultiplier=1;
+let flightSampleFrom=0,flightSampleAt=0,flightSampleSpan=1;
+function elapsedForMultiplier(value){
+ return Math.max(0,Math.log((value+.8333333333333333)/1.8333333333333333)/.00012);
+}
+function resetFlightConfirmation(){
+ confirmedFlightElapsed=0;confirmedFlightMultiplier=1;
+ flightSampleFrom=0;flightSampleAt=0;flightSampleSpan=1;
+}
+function acceptFlightSample(value,now,initial=false){
+ if(!Number.isFinite(value)||value<1||value>8||value<confirmedFlightMultiplier)return;
+ const target=elapsedForMultiplier(value);
+ // Render only previously verified progress. Interpolate between samples
+ // rather than estimating a future multiplier that could be past the crash.
+ flightSampleFrom=flightElapsed;
+ flightSampleSpan=Math.max(80,Math.min(sharedMode?450:250,now-flightSampleAt));
+ flightSampleAt=now;
+ confirmedFlightElapsed=target;confirmedFlightMultiplier=value;
+ if(initial){
+  flightElapsed=target;flightSampleFrom=target;mult=value;
+ }
+}
+function confirmedFlightFrame(now){
+ const progress=Math.max(0,Math.min(1,(now-flightSampleAt)/flightSampleSpan));
+ const interpolated=flightSampleFrom+(confirmedFlightElapsed-flightSampleFrom)*progress;
+ // A long frame, stale packet or lost connection cannot advance beyond the
+ // last live snapshot. Both the line and coefficient use this same clock.
+ return Math.min(confirmedFlightElapsed,Math.max(flightElapsed,interpolated));
+}
 let crashLineProgress=null;
 let rocketPosition={x:0,y:0};
 let flightHudAt=-Infinity,engineAt=-Infinity;
@@ -572,6 +601,7 @@ function resetSharedVisual(){
  clearInterval(sharedClockTimer);sharedClockTimer=null;
  roundGeneration++;playing=false;bettingOpen=false;sharedBettingClosed=false;
  flightElapsed=0;flightVisible=false;crashLineProgress=null;
+ resetFlightConfirmation();
  flightHudAt=-Infinity;engineAt=-Infinity;lastSoundMilestone=0;
  awaitingRoundResult=false;mult=1;crash=8;bet=0;betPlaced=false;
  countdownValue=0;
@@ -611,11 +641,12 @@ function sharedCountdownTick(){
  }
  update();
 }
-function startSharedFlight(){
+function startSharedFlight(value,receivedAt){
  clearInterval(sharedClockTimer);sharedClockTimer=null;
  $('countdown').hidden=true;bettingOpen=false;
  playing=true;serverRound=true;awaitingRoundResult=false;
  mult=1;crash=8;flightElapsed=0;crashLineProgress=null;
+ resetFlightConfirmation();acceptFlightSample(value,receivedAt,true);
  flightHudAt=-Infinity;engineAt=-Infinity;lastSoundMilestone=0;
  $('mult').classList.remove('medium','high','crashed');
  $('mult').classList.add('rising');
@@ -678,19 +709,18 @@ function applySharedState(data,sentAt=performance.now(),receivedAt=performance.n
   sharedCountdownTick();
  }else if(sharedPhase==='flight'){
   bettingOpen=false;
-  if(changed||previous!=='flight'||!playing)startSharedFlight();
+  if(changed||previous!=='flight'||!playing)startSharedFlight(data.multiplier,receivedAt);
+  else acceptFlightSample(data.multiplier,receivedAt);
   sharedStatusText();
  }else{
   bettingOpen=false;clearInterval(sharedClockTimer);sharedClockTimer=null;
   $('countdown').hidden=true;
   crash=data.crash_multiplier;mult=crash;
   if(changed||previous!=='crashed'){
-   // Keep the existing departure/fade effect. Joining a crash uses its
-   // exact authoritative trajectory; a live flight preserves its position.
-   if(!playing){
-    flightElapsed=Math.max(0,Math.log((crash+.8333333333333333)/1.8333333333333333)/.00012);
-    flightVisible=true;playing=true;drawChart();
-   }
+   // Freeze at the exact authoritative coefficient and graph position
+   // before starting the existing departure effect.
+   flightElapsed=elapsedForMultiplier(crash);
+   flightVisible=true;playing=true;drawChart();
    animateCrash();
   }
   sharedStatusText();
@@ -1308,6 +1338,7 @@ async function beginRound(){
  $('mult').classList.remove('medium','high','crashed');
  $('mult').classList.add('rising');
  flightElapsed=0;
+ resetFlightConfirmation();
  flightVisible=false;
  crashLineProgress=null;
  flightHudAt=-Infinity;
@@ -1377,22 +1408,13 @@ function startFlightVisual(roundStart,generation){
 
  function animateRound(now){
   if(!playing||generation!==roundGeneration)return;
-  flightElapsed=Math.max(flightElapsed,Math.max(0,now-(sharedMode?sharedStartPerf:roundStart)));
   if(serverRound){
-   // The server currently uses a maximum of 8x. Stop extrapolating at that
-   // ceiling if a network response is delayed; only the server settles bets.
-   const maxElapsed=Math.log((8+0.8333333333333333)/1.8333333333333333)/0.00012;
-   if(flightElapsed>=maxElapsed){
-    flightElapsed=maxElapsed;
-    if(!awaitingRoundResult){
-     awaitingRoundResult=true;
-     $('status').textContent='⌛ Получаем результат раунда с сервера...';
-     $('cash').disabled=true;
-    }
-   }
+   flightElapsed=confirmedFlightFrame(now);
+  }else{
+   flightElapsed=Math.max(flightElapsed,Math.max(0,now-roundStart));
   }
   mult=1.8333333333333333*Math.exp(flightElapsed*0.00012)-0.8333333333333333;
-  if(serverRound)mult=Math.min(8,mult);
+  if(serverRound)mult=Math.min(confirmedFlightMultiplier,mult);
   if(!serverRound&&mult>=crash){
    mult=crash;
    // Stop at the precise local crash point, without advancing another frame.
@@ -1452,11 +1474,12 @@ async function checkServerRound(generation){
    clearInterval(serverPoll);serverPoll=null;
    crash=Number(data.crash_multiplier||data.multiplier);
    mult=crash;
-   // The server owns the crash multiplier. Preserve the current visual
-   // position to avoid snapping backward when the response arrives.
+   flightElapsed=elapsedForMultiplier(crash);
+   drawChart();
    animateCrash();
    return;
   }
+  acceptFlightSample(Number(data.multiplier),performance.now());
   update();
  }catch(error){
   console.warn('ROCKETGRAM round status check failed:',error);
@@ -1485,7 +1508,7 @@ async function cashOut(){
     if(data.crashed){
      clearInterval(serverPoll);serverPoll=null;
      crash=Number(data.multiplier||mult);
-     if(generation===roundGeneration&&playing){mult=crash;animateCrash();}
+     if(generation===roundGeneration&&playing){mult=crash;flightElapsed=elapsedForMultiplier(crash);drawChart();animateCrash();}
      return;
     }
     throw new Error(data.error||'Cashout failed');

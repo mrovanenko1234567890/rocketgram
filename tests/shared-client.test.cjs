@@ -65,4 +65,42 @@ a.setTime(15500);a.run('sharedCountdownTick()');assert.equal(a.get('start').disa
 a.snap(state({...second,server_time:1014.95}));assert.equal(a.get('start').disabled,true);
 a.run('sharedFailure(new Error("network"))');assert.equal(a.get('start').disabled,true);
 a.snap(state({...second,round_id:3,server_time:1018,started_at:1021}));assert.equal(a.get('start').disabled,false);
-console.log('PASS client: common countdown/flight on different clocks, authoritative balances, separate wagers, stale packet rejection, crash/departure, history dedup, deadline and recovery');
+// Regression: a delayed crash response cannot let the HUD or rocket
+// exceed the last server-confirmed live coefficient (e.g. 6.50x, not 7x).
+const delayed=createClient(1000);
+delayed.snap(state({phase:'flight',server_time:1008,started_at:1003,multiplier:3.0}));
+delayed.frame(1100);
+assert.equal(delayed.get('mult').textContent,'3.00x');
+delayed.setTime(1450);
+delayed.snap(state({phase:'flight',server_time:1008.45,started_at:1003,multiplier:3.4}));
+delayed.frame(1600);
+assert.ok(delayed.run('mult')>=3&&delayed.run('mult')<=3.4);
+delayed.frame(1900);
+assert.equal(delayed.get('mult').textContent,'3.40x');
+delayed.setTime(2000);
+delayed.snap(state({phase:'flight',server_time:1014,started_at:1003,multiplier:6.50}));
+let prior=delayed.run('mult');
+for(let t=2050;t<=10000;t+=50){
+ delayed.frame(t);
+ const value=delayed.run('mult');
+ assert.ok(value>=prior-1e-10&&value<=6.50+1e-10);
+ assert.ok(delayed.run('flightElapsed')<=delayed.run('elapsedForMultiplier(6.50)')+1e-8);
+ prior=value;
+}
+assert.equal(delayed.get('mult').textContent,'6.50x');
+delayed.snap(state({phase:'crashed',server_time:1014.3,started_at:1003,multiplier:6.54,crash_multiplier:6.54,
+ history:[{round_id:1,multiplier:6.54}]}));
+assert.equal(delayed.get('mult').textContent,'6.54x');
+assert.equal(delayed.get('history').children[0].textContent,'6.54x');
+assert.ok(Math.abs(delayed.run('flightElapsed')-delayed.run('elapsedForMultiplier(6.54)'))<1e-8);
+delayed.frame(10200);assert.equal(delayed.get('mult').textContent,'6.54x');
+// Repeat for early, low crashes, the maximum, and direct joins.
+for(const [live,stop] of [[1.00,1.01],[1.23,1.24],[2.99,3.00],[7.98,7.99]]){
+ const x=createClient(1000);
+ x.snap(state({phase:'flight',server_time:1004,multiplier:live}));
+ x.frame(10000);assert.equal(x.get('mult').textContent,live.toFixed(2)+'x');
+ x.snap(state({phase:'crashed',server_time:1005,multiplier:stop,crash_multiplier:stop,history:[{round_id:1,multiplier:stop}]}));
+ assert.equal(x.get('mult').textContent,stop.toFixed(2)+'x');
+ assert.equal(x.get('history').children[0].textContent,stop.toFixed(2)+'x');
+}
+console.log('PASS client: common countdown/flight on different clocks, authoritative balances, separate wagers, stale packet rejection, crash/departure, history dedup, deadline and recovery, delayed crash snapshots and exact confirmed coefficients');
