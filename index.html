@@ -82,24 +82,15 @@ header{
 }
 
 
-.game.crash-impact{animation:crashShake .58s ease-out}
 .game.crash-impact::after{
  content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
  background:radial-gradient(circle at var(--crash-x,92%) var(--crash-y,9%),
-  rgba(255,255,255,.95) 0%,rgba(255,183,92,.62) 5%,
-  rgba(255,100,65,.22) 17%,transparent 38%);
- animation:crashFlash .72s ease-out forwards;
+  rgba(82,214,255,.23) 0%,rgba(82,214,255,.08) 8%,transparent 23%);
+ animation:crashGlow .46s ease-out forwards;
 }
-@keyframes crashShake{
- 0%,100%{transform:translate3d(0,0,0)}
- 18%{transform:translate3d(-1.5px,.5px,0)}
- 38%{transform:translate3d(1.5px,-.5px,0)}
- 58%{transform:translate3d(-1px,0,0)}
- 78%{transform:translate3d(.5px,0,0)}
-}
-@keyframes crashFlash{
+@keyframes crashGlow{
  0%{opacity:0}
- 12%{opacity:1}
+ 28%{opacity:.9}
  100%{opacity:0}
 }
 
@@ -125,7 +116,7 @@ header{
 #mult.crashed{
  color:#ff806d;
  text-shadow:0 0 16px rgba(255,104,86,.8),0 0 38px rgba(255,104,86,.35);
- animation:multiplierCrash .42s ease-out 2;
+ animation:multiplierCrash .36s ease-out 1;
 }
 @keyframes multiplierPulse{
  0%,100%{transform:scale(1);filter:brightness(1)}
@@ -133,7 +124,7 @@ header{
 }
 @keyframes multiplierCrash{
  0%{transform:scale(1);filter:brightness(1)}
- 45%{transform:scale(1.12);filter:brightness(1.55)}
+ 45%{transform:scale(1.035);filter:brightness(1.12)}
  100%{transform:scale(1);filter:brightness(1)}
 }
 
@@ -174,14 +165,8 @@ header{
  filter:blur(4px);opacity:.72;transform:rotate(-32deg);
 }
 #rocket.departing{
- transition:transform 1.12s cubic-bezier(.16,.72,.18,1),
-            opacity .82s ease .28s;
-}
-#rocket.departing::before{animation:trailFade 1.12s ease-out forwards}
-@keyframes trailFade{
- 0%{opacity:.9;filter:blur(5px)}
- 65%{opacity:.55;filter:blur(8px)}
- 100%{opacity:0;filter:blur(13px)}
+ transition:none;
+ will-change:transform,opacity;
 }
 @keyframes giftFlame{
  from{transform:scaleY(.78) scaleX(.9);opacity:.82}
@@ -691,12 +676,13 @@ function followAxis(value,threshold){
  // Continuous position and velocity as the camera starts following.
  return excess>0?excess*excess/(range+excess):0;
 }
-function flightGeometry(elapsed,w,h){
+function flightGeometry(elapsed,w,h,cameraElapsed=elapsed){
  const startX=Math.min(43,w*.17),bottom=h-45;
  const width=Math.max(1,w-startX-48),height=Math.max(1,bottom-72);
  const tip=worldPoint(elapsed);
- const cameraX=followAxis(tip.x,.52);
- const cameraY=followAxis(tip.y,.48);
+ const cameraTip=worldPoint(cameraElapsed);
+ const cameraX=followAxis(cameraTip.x,.52);
+ const cameraY=followAxis(cameraTip.y,.48);
  const project=p=>({
   x:startX+(p.x-cameraX)*width,
   y:bottom-(p.y-cameraY)*height
@@ -720,8 +706,17 @@ function resizeCanvas(){
 function drawChart(){
  const w=chartWidth,h=chartHeight;
  if(!w||!h)return;
- const elapsed=flightElapsed+(crashLineProgress===null?0:1120*crashLineProgress);
- const g=flightGeometry(elapsed,w,h);
+ let elapsed=flightElapsed;
+ let g=flightGeometry(flightElapsed,w,h);
+ if(crashLineProgress!==null){
+  // Freeze the camera at the crash and extend the same trajectory a little.
+  // Limit travel so the rocket dissolves inside the frame even on narrow phones.
+  const available=Math.max(0,w-rocketWidth/2-4-g.tip.x);
+  const advance=Math.min(780,available*FLIGHT_TIME_SCALE/g.width);
+  const eased=crashLineProgress*crashLineProgress*(3-2*crashLineProgress);
+  elapsed+=advance*eased;
+  g=flightGeometry(elapsed,w,h,flightElapsed);
+ }
  ctx.clearRect(0,0,w,h);
 
  // The grid scrolls with the camera, so even long flights keep moving.
@@ -764,10 +759,13 @@ function drawChart(){
  ctx.strokeStyle='rgba(32,229,160,.22)';ctx.lineWidth=6;ctx.stroke();
  ctx.strokeStyle='#20e5a0';ctx.lineWidth=3;ctx.stroke();
 
- ctx.beginPath();
- ctx.arc(last.x,last.y,4,0,Math.PI*2);
- ctx.fillStyle='#52d6ff';
- ctx.fill();
+ if(crashLineProgress===null||crashLineProgress<.92){
+  ctx.beginPath();
+  ctx.arc(last.x,last.y,4,0,Math.PI*2);
+  const alpha=crashLineProgress===null?1:Math.max(0,1-crashLineProgress/.92);
+  ctx.fillStyle='rgba(82,214,255,'+alpha+')';
+  ctx.fill();
+ }
 
  const rocket=$('rocket');
  rocketPosition={x:last.x-rocketWidth/2,y:last.y-h+rocketHeight/2};
@@ -1257,20 +1255,26 @@ function animateCrash(){
  gameField.classList.remove('crash-impact');
  void gameField.offsetWidth;
  gameField.classList.add('crash-impact');
- setTimeout(()=>gameField.classList.remove('crash-impact'),520);
+ setTimeout(()=>gameField.classList.remove('crash-impact'),480);
 
  crashLineProgress=0;
  rocket.classList.add('departing');
  rocket.style.transition='none';
  rocket.style.visibility='visible';
  const started=performance.now();
+ let lastProgress=-1;
  function depart(now){
-  const progress=Math.min(1,Math.max(0,(now-started)/1120));
-  crashLineProgress=progress;
-  drawChart();
-  const fade=Math.min(1,progress/.88);
-  rocket.style.opacity=String(1-fade*fade*(3-2*fade));
-  if(progress<1){
+  const elapsed=Math.max(0,now-started);
+  const progress=Math.min(1,elapsed/760);
+  if(progress!==lastProgress){
+   lastProgress=progress;
+   crashLineProgress=progress;
+   drawChart();
+   const fade=Math.max(0,Math.min(1,(progress-.12)/.88));
+   rocket.style.opacity=String(1-fade*fade*(3-2*fade));
+  }
+  // Keep the existing round-transition timing; only the visual departure changes.
+  if(elapsed<1120){
    requestAnimationFrame(depart);
   }else{
    rocket.style.opacity='0';
