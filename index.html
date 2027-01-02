@@ -246,6 +246,8 @@ button:disabled{opacity:.38;box-shadow:none}
 }
 
 #status{margin:15px;color:#a8bdd9}
+#reconnect{margin:0 auto 10px;min-height:44px;background:#1b2940;border:1px solid #52d6ff;color:#b9efff}
+#reconnect[hidden]{display:none}
 
 #history{
  display:flex;flex-wrap:wrap;gap:8px;
@@ -337,7 +339,7 @@ button:disabled{opacity:.38;box-shadow:none}
 
 <div id="mult">1.00x</div>
 
-<div id="countdown" aria-live="polite">
+<div id="countdown" aria-live="polite" hidden>
  <div id="countdown-label">РАУНД НАЧНЁТСЯ ЧЕРЕЗ</div>
  <div id="countdown-number">3</div>
 </div>
@@ -350,7 +352,8 @@ button:disabled{opacity:.38;box-shadow:none}
 
 </div>
 
-<div id="status">Готов к полёту?</div>
+<div id="status" role="status">Подключаем игру...</div>
+<button id="reconnect" type="button" onclick="retryConnection()" hidden>↻ ПОВТОРИТЬ ПОДКЛЮЧЕНИЕ</button>
 
 <button id="sound-toggle" type="button" onclick="toggleSound()">🔊 ЗВУК ВКЛЮЧЁН</button>
 
@@ -531,15 +534,63 @@ let crashLineProgress=null;
 let rocketPosition={x:0,y:0};
 let flightHudAt=-Infinity,engineAt=-Infinity;
 let cashoutPending=false,roundGeneration=0,serverPollGeneration=null;
+let pendingRoundStart=null,checkingRoundApi=false;
 
 const $=id=>document.getElementById(id);
+
+async function fetchWithTimeout(url,options={},timeout=9000){
+ const controller=new AbortController();
+ const timeoutId=setTimeout(()=>controller.abort(),timeout);
+ try{return await fetch(url,{...options,signal:controller.signal,cache:'no-store'});}
+ finally{clearTimeout(timeoutId);}
+}
+function showConnectionError(message){
+ bettingOpen=false;
+ playing=false;
+ $('countdown').hidden=true;
+ $('status').textContent=message;
+ $('reconnect').hidden=false;
+ update();
+}
+async function verifyRoundService(){
+ if(checkingRoundApi)return;
+ checkingRoundApi=true;
+ $('reconnect').hidden=true;
+ $('countdown').hidden=true;
+ walletReady=false;
+ update();
+ $('status').textContent='Проверяем доступность сервера раундов...';
+ try{
+  // A read-only probe: no round is created and no coins are deducted.
+  const response=await fetchWithTimeout(API_BASE+'/api/round/state',{
+   headers:{'Authorization':'Bearer '+authToken}
+  });
+  const data=await response.json();
+  const valid=(response.ok&&data.ok&&Number.isFinite(Number(data.round_id)))||
+   (response.status===404&&data.error==='No round found');
+  if(!valid)throw new Error(data.error||'Round API unavailable');
+  walletReady=true;
+  startPresenceUpdates();
+  scheduleNextRound();
+ }catch(error){
+  console.warn('ROCKETGRAM round API unavailable:',error);
+  showConnectionError('⚠️ Сервер раундов недоступен. Повторите подключение.');
+ }finally{checkingRoundApi=false;}
+}
+function retryConnection(){
+ if(checkingRoundApi||playing||bettingOpen)return;
+ $('reconnect').hidden=true;
+ if(pendingRoundStart&&authToken)beginRound();
+ else if(authToken)verifyRoundService();
+ else initTelegramWebApp();
+}
 
 async function fetchAuthWithRetry(url,options){
  let lastError;
  const delays=[1500,3000,5000];
  for(let attempt=0;attempt<4;attempt++){
   try{
-   const response=await fetch(url,options);
+   const response=await fetchWithTimeout(url,options);
    if(response.status>=500&&attempt<3){
     await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
     continue;
@@ -582,7 +633,7 @@ async function initTelegramWebApp(){
   if(!response.ok||!data.ok)throw new Error(data.error||'Ошибка авторизации');
   authToken=data.token;
   balance=Number(data.balance);
-  walletReady=true;
+  walletReady=false;
   const user=data.user||{};
   const fullName=[user.first_name,user.last_name].filter(Boolean).join(' ').trim();
   telegramDisplayName=fullName||(user.username?'@'+user.username:'Игрок Telegram');
@@ -592,14 +643,12 @@ async function initTelegramWebApp(){
    avatar.alt='Аватар '+profileName.textContent;
    avatar.classList.add('visible');
   }
-  $('status').textContent='✅ Профиль подключён. Можно играть!';
-  startPresenceUpdates();
   update();
-  scheduleNextRound();
+  await verifyRoundService();
  }catch(error){
   console.error('ROCKETGRAM auth error:',error);
   profileName.textContent='Ошибка подключения';
-  $('status').textContent='Ошибка подключения: '+(error&&error.message?error.message:'неизвестная ошибка')+'. Напиши, что здесь указано.';
+  showConnectionError('⚠️ Не удалось подключить профиль Telegram. Повторите подключение.');
  }
 }
 
@@ -910,7 +959,8 @@ function update(){
   button.disabled=!bettingOpen||betPlaced;
  });
 
- $('start').disabled=!bettingOpen||betPlaced;
+ $('bet').disabled=!bettingOpen||betPlaced;
+ $('start').disabled=!walletReady||!bettingOpen||betPlaced;
  $('cash').disabled=!playing||!betPlaced||cashoutPending;
 
 }
@@ -925,7 +975,8 @@ function scheduleNextRound(){
 
  clearTimeout(nextTimer);
  clearInterval(countdownInterval);
-
+ if(!walletReady)return;
+ $('reconnect').hidden=true;
  bettingOpen=true;
  countdownValue=3;
 
@@ -956,7 +1007,7 @@ function scheduleNextRound(){
 }
 
 function startGame(){
- if(!bettingOpen||betPlaced)return;
+ if(!walletReady||!bettingOpen||betPlaced)return;
  const amount=Number($('bet').value);
  if(!Number.isFinite(amount)||amount<=0||amount>balance){
   $('status').textContent='Недостаточно монет или неверная ставка';
@@ -972,6 +1023,8 @@ function startGame(){
 }
 
 async function beginRound(){
+ if(!walletReady||playing)return;
+ $('reconnect').hidden=true;
  startDemoPlayers();
  clearInterval(countdownInterval);
  $('countdown').hidden=true;
@@ -997,14 +1050,23 @@ async function beginRound(){
  let roundStart=performance.now();
  if(serverRound){
   try{
-   const roundRequestId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+   // Keep the same request ID until the server confirms the bet.
+   if(!pendingRoundStart)pendingRoundStart={id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),amount:betPlaced?bet:0};
    const response=await fetchAuthWithRetry(API_BASE+'/api/round/start',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+authToken},
-    body:JSON.stringify({bet:betPlaced?bet:0,request_id:roundRequestId})
+    body:JSON.stringify({bet:pendingRoundStart.amount,request_id:pendingRoundStart.id})
    });
    const data=await response.json();
-   if(!response.ok||!data.ok)throw new Error(data.error||'Не удалось начать раунд');
+   if(!response.ok||!data.ok){
+    // These are explicit rejections, not an ambiguous network failure.
+    if(response.status===400||response.status===401){pendingRoundStart=null;betPlaced=false;bet=0;}
+    if(response.status===401){authToken=null;walletReady=false;}
+    throw new Error(data.error||'Не удалось начать раунд');
+   }
+   if(!Number.isFinite(Number(data.started_at))||!Number.isFinite(Number(data.balance)))throw new Error('Invalid server response');
+   pendingRoundStart=null;
+   if(data.bet!==undefined){bet=Number(data.bet);betPlaced=bet>0;}
    balance=Number(data.balance);
    serverRoundStartedAt=Number(data.started_at)*1000;
    // Anchor server time once, then use a monotonic animation clock.
@@ -1015,11 +1077,9 @@ async function beginRound(){
    serverPoll=setInterval(()=>checkServerRound(generation),250);
   }catch(error){
    console.error('ROCKETGRAM round start error:',error);
-   playing=false;
-   betPlaced=false;
    serverRound=false;
-   $('status').textContent='⚠️ Не удалось начать раунд: '+error.message;
-   $('cash').disabled=true;
+   // Do not discard an unconfirmed wager or create a different request ID.
+   showConnectionError(pendingRoundStart?'⚠️ Связь с сервером потеряна. Повторите подключение для проверки раунда.':'⚠️ Раунд не запущен. Повторите подключение.');
    return;
   }
  }else{
@@ -1076,7 +1136,7 @@ async function checkServerRound(generation){
  if(!serverRound||!authToken||!playing||serverPollGeneration===generation||generation!==roundGeneration)return;
  serverPollGeneration=generation;
  try{
-  const response=await fetch(API_BASE+'/api/round/state',{
+  const response=await fetchWithTimeout(API_BASE+'/api/round/state',{
    headers:{'Authorization':'Bearer '+authToken}
   });
   const data=await response.json();
@@ -1230,6 +1290,7 @@ function addHistory(value){
 
 }
 
+update();
 window.addEventListener('resize',resizeCanvas);
 if(window.ResizeObserver)new ResizeObserver(resizeCanvas).observe(canvas);
 
