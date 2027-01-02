@@ -1049,7 +1049,6 @@ async function beginRound(){
    serverRound=false;
    $('status').textContent='⚠️ Не удалось начать раунд: '+error.message;
    $('cash').disabled=true;
-   scheduleNextRound();
    return;
   }
  }else{
