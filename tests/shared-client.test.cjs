@@ -6,7 +6,7 @@ function createClient(startTime){
  const frames=new Map(),intervals=new Map(),timeouts=new Map();
  function el(){
   const o={style:{setProperty(){}},children:[],classList:{add(){},remove(){},toggle(){}},hidden:false,disabled:false,
-    value:'100',offsetWidth:92,offsetHeight:54,clientWidth:320,clientHeight:250,width:0,height:0,
+    focus(){},value:'100',offsetWidth:92,offsetHeight:54,clientWidth:320,clientHeight:250,width:0,height:0,
     append(...items){this.children.push(...items);for(const x of items)x.parent=this;},
     prepend(item){this.children.unshift(item);item.parent=this;},
     remove(){this.parent?.children.splice(this.parent.children.indexOf(this),1);},
@@ -17,7 +17,7 @@ function createClient(startTime){
  }
  const els=new Map();const get=id=>{if(!els.has(id))els.set(id,el());return els.get(id);};
  for(const n of [50,100,250,500]){const e=el();e.textContent=n;get('quick-bets').append(e);}
- const document={hidden:false,getElementById:get,querySelector:get,createElement:el,addEventListener(){}};
+ const document={hidden:false,body:{style:{overflow:''}},getElementById:get,querySelector:get,createElement:el,addEventListener(){}};
  const environment={document,window:{addEventListener(){},devicePixelRatio:1},performance:{now:()=>now},console,
    requestAnimationFrame:cb=>{frames.set(++next,cb);return next;},cancelAnimationFrame:id=>frames.delete(id),
    setInterval:(cb,ms)=>{intervals.set(++next,{cb,ms});return next;},clearInterval:id=>intervals.delete(id),
@@ -178,3 +178,30 @@ joined.snap(state({phase:'crashed',server_time:1005,multiplier:6.27,crash_multip
 assert.equal(joined.get('mult').textContent,'6.27x');
 assert.equal(joined.get('history').children[0].textContent,'6.27x');
 console.log('PASS video regression: smooth confirmed terminal flight, no early history, no cashout after server crash, exact final values, repeated snapshots and round change');
+
+(async()=>{
+ const x=createClient(1000);
+ x.context.fetch=async (url,options)=>{
+  assert.ok(url.endsWith('/api/shared/history'));
+  assert.equal(options.headers.Authorization,'Bearer test');
+  return {ok:true,json:async()=>({ok:true,items:[
+   {round_id:5,started_at:1798880000,bet:100,status:'cashed_out',multiplier:2.15,net:115},
+   {round_id:4,started_at:1798879990,bet:50,status:'lost',multiplier:1.38,net:-50}
+  ],next_before:null})};
+ };
+ x.run('openMyGames()');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(x.get('my-games-overlay').hidden,false);
+ assert.equal(x.get('my-games-rows').children.length,2);
+ const [win,loss]=x.get('my-games-rows').children;
+ assert.equal(win.children[1].textContent,'2.15x');
+ assert.equal(win.children[2].textContent,'+115.00');
+ assert.equal(loss.children[2].textContent,'-50.00');
+ assert.ok(loss.children[2].className.includes('loss'));
+ assert.equal(x.get('my-games-more').hidden,true);
+ x.run('closeMyGames()');
+ assert.equal(x.get('my-games-overlay').hidden,true);
+ assert.equal(x.get('.panel').inert,false);
+ assert.equal(x.run('sharedMode'),true);
+ console.log('PASS personal history sheet, authenticated request, real row values, close without touching rounds');
+})().catch(err=>{console.error(err);process.exitCode=1;});
