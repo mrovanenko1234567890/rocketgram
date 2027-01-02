@@ -532,6 +532,25 @@ let rocketPosition={x:-19,y:8};
 
 const $=id=>document.getElementById(id);
 
+async function fetchAuthWithRetry(url,options){
+ let lastError;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const response=await fetch(url,options);
+   if(response.status>=500&&attempt<2){
+    await new Promise(resolve=>setTimeout(resolve,1200*(attempt+1)));
+    continue;
+   }
+   return response;
+  }catch(error){
+   lastError=error;
+   if(attempt===2)throw error;
+   await new Promise(resolve=>setTimeout(resolve,1200*(attempt+1)));
+  }
+ }
+ throw lastError||new Error('Не удалось подключиться к серверу');
+}
+
 async function initTelegramWebApp(){
  const profileName=$('telegram-profile-name');
  const avatar=$('telegram-avatar');
@@ -551,7 +570,7 @@ async function initTelegramWebApp(){
    return;
   }
   $('status').textContent='Подключаем профиль Telegram...';
-  const response=await fetch(API_BASE+'/api/auth',{
+  const response=await fetchAuthWithRetry(API_BASE+'/api/auth',{
    method:'POST',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({initData:tg.initData})
