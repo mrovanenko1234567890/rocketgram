@@ -537,6 +537,258 @@ function showConnectionError(message){
  $('reconnect').hidden=false;
  update();
 }
+// Server-authoritative common clock. A poll never creates a local wager,
+// and only authoritative snapshots can settle balances or reveal a crash.
+let sharedMode=false,sharedRoundId=null,sharedPhase=null,sharedBetStatus='none';
+let sharedLastServerTime=-Infinity,sharedStartPerf=0,sharedSyncAt=-Infinity;
+let sharedPollTimer=null,sharedPollBusy=false,sharedPollEpoch=0;
+let sharedClockTimer=null,sharedBetPending=false,sharedNeedsSync=false,sharedBettingClosed=false;
+let sharedHistoryKey='',sharedPayout=0;
+const SHARED_POLL_MS=450, SHARED_STALE_MS=2200;
+function validSharedState(data){
+ return data&&data.ok&&data.protocol==='shared-v1'&&Number.isSafeInteger(data.round_id)&&data.round_id>0&&
+  ['betting','flight','crashed'].includes(data.phase)&&
+  [data.server_time,data.started_at,data.multiplier,data.balance,data.bet,data.payout].every(Number.isFinite)&&
+  ['none','active','cashed_out','lost'].includes(data.bet_status)&&
+  (data.phase!=='crashed'||Number.isFinite(data.crash_multiplier));
+}
+function sharedActionsReady(){
+ return sharedMode&&walletReady&&!sharedNeedsSync&&performance.now()-sharedSyncAt<SHARED_STALE_MS;
+}
+function sharedRenderHistory(items){
+ if(!Array.isArray(items))return;
+ const rows=items.filter(item=>item&&Number.isFinite(item.multiplier)).slice(0,12);
+ const key=rows.map(item=>item.round_id+':'+item.multiplier).join('|');
+ if(key===sharedHistoryKey)return;
+ sharedHistoryKey=key;
+ $('history').textContent='';
+ // addHistory prepends each item; server returns most recent first.
+ rows.slice().reverse().forEach(item=>addHistory(item.multiplier));
+}
+function resetSharedVisual(){
+ cancelAnimationFrame(timer);clearTimeout(nextTimer);clearInterval(countdownInterval);
+ clearInterval(serverPoll);serverPoll=null;
+ clearInterval(sharedClockTimer);sharedClockTimer=null;
+ roundGeneration++;playing=false;bettingOpen=false;sharedBettingClosed=false;
+ flightElapsed=0;flightVisible=false;crashLineProgress=null;
+ flightHudAt=-Infinity;engineAt=-Infinity;lastSoundMilestone=0;
+ awaitingRoundResult=false;mult=1;crash=8;bet=0;betPlaced=false;
+ countdownValue=0;
+ $('mult').classList.remove('rising','medium','high','crashed');
+ const rocket=$('rocket');
+ rocket.classList.remove('departing','crashing');
+ rocket.style.transition='none';rocket.style.opacity='1';rocket.style.visibility='visible';
+ rocket.style.transform='';
+ document.querySelector('.game').classList.remove('crash-impact');
+ $('countdown').hidden=true;
+ stopEngineSound();drawChart();
+}
+function sharedCountdownTick(){
+ if(!sharedMode||sharedPhase!=='betting')return;
+ const remaining=sharedBettingClosed?0:Math.max(0,sharedStartPerf-performance.now());
+ if(remaining<=0)sharedBettingClosed=true;
+ const count=Math.ceil(remaining/1000);
+ // Once the locally synchronized deadline passes, never reopen betting for
+ // this countdown. The next server snapshot decides the actual flight.
+ bettingOpen=count>0&&sharedActionsReady();
+ if(count>0){
+  $('countdown').hidden=false;
+  if(count!==countdownValue){
+   countdownValue=count;
+   const node=$('countdown-number');
+   node.textContent=String(count);
+   node.style.animation='none';void node.offsetWidth;node.style.animation='';
+   playSound('countdown');
+  }
+  if(sharedNeedsSync)$('status').textContent='⌛ Восстанавливаем связь с сервером...';
+  else if(sharedBetPending)$('status').textContent='⏳ Подтверждаем ставку...';
+  else if(sharedBetStatus==='active')$('status').textContent='✅ Ставка принята!';
+  else $('status').textContent='⏳ Общий раунд через '+count+' сек. Можно сделать ставку!';
+ }else{
+  $('countdown').hidden=true;bettingOpen=false;
+  $('status').textContent='🚀 Подключаем общий раунд...';
+ }
+ update();
+}
+function startSharedFlight(){
+ clearInterval(sharedClockTimer);sharedClockTimer=null;
+ $('countdown').hidden=true;bettingOpen=false;
+ playing=true;serverRound=true;awaitingRoundResult=false;
+ mult=1;crash=8;flightElapsed=0;crashLineProgress=null;
+ flightHudAt=-Infinity;engineAt=-Infinity;lastSoundMilestone=0;
+ $('mult').classList.remove('medium','high','crashed');
+ $('mult').classList.add('rising');
+ startFlightVisual(sharedStartPerf,roundGeneration);
+}
+function sharedStatusText(){
+ if(sharedNeedsSync){$('status').textContent='⌛ Восстанавливаем связь с сервером...';return;}
+ if(sharedPhase==='flight'){
+  if(sharedBetStatus==='cashed_out')$('status').textContent='🎉 Выигрыш: '+sharedPayout.toFixed(2)+' монет';
+  else if(cashoutPending)$('status').textContent='⌛ Подтверждаем выигрыш...';
+  else if(awaitingRoundResult)$('status').textContent='⌛ Получаем результат раунда с сервера...';
+  else $('status').textContent=sharedBetStatus==='active'?'🚀 Ставка на сервере принята!':'🚀 Ракета взлетает!';
+ }else if(sharedPhase==='crashed'){
+  if(sharedBetStatus==='lost')$('status').textContent='💥 Краш! Ставка проиграна';
+  else if(sharedBetStatus==='cashed_out')$('status').textContent='🎉 Выигрыш: '+sharedPayout.toFixed(2)+' монет · краш '+mult.toFixed(2)+'x';
+  else $('status').textContent='💥 Краш на '+mult.toFixed(2)+'x';
+ }
+}
+function applySharedState(data,sentAt=performance.now(),receivedAt=performance.now()){
+ if(!validSharedState(data))throw new Error('Invalid shared round state');
+ // A slower poll must not overwrite a newer cashout/bet result or round.
+ if(sharedRoundId!==null&&(data.round_id<sharedRoundId||data.server_time<sharedLastServerTime))return false;
+ const previous=sharedPhase;
+ const changed=sharedRoundId!==data.round_id;
+ const phaseOrder={betting:0,flight:1,crashed:2};
+ if(!changed&&previous&&phaseOrder[data.phase]<phaseOrder[previous])return false;
+ sharedLastServerTime=data.server_time;
+ sharedSyncAt=receivedAt;
+ sharedNeedsSync=false;
+ $('reconnect').hidden=true;
+ walletReady=true;
+ // Anchor to the server's wall clock, not the phone's clock. Cap latency
+ // compensation so a stalled request cannot move the animation far ahead.
+ const latency=Math.min(250,Math.max(0,(receivedAt-sentAt)/2));
+ const inferred=receivedAt+(data.started_at-data.server_time)*1000-latency;
+ if(changed){
+  resetSharedVisual();
+  sharedRoundId=data.round_id;
+  sharedStartPerf=inferred;
+  sharedPhase=null;
+  startDemoPlayers();
+ }else if(data.phase==='betting'){
+  // Smooth modest time corrections without reopening a locally expired countdown.
+  sharedStartPerf+=Math.max(-125,Math.min(125,inferred-sharedStartPerf));
+ }else if(data.phase==='flight'&&previous==='betting'){
+  sharedStartPerf=inferred;
+ }else if(data.phase==='flight'){
+  sharedStartPerf+=Math.max(-80,Math.min(80,(inferred-sharedStartPerf)*.25));
+ }
+
+ balance=data.balance;
+ sharedPhase=data.phase;
+ sharedBetStatus=data.bet_status;
+ sharedPayout=data.payout;
+ bet=data.bet;betPlaced=sharedBetStatus==='active';
+ sharedRenderHistory(data.history);
+ if(sharedPhase==='betting'){
+  bettingOpen=sharedActionsReady();
+  if(sharedClockTimer===null)sharedClockTimer=setInterval(sharedCountdownTick,100);
+  sharedCountdownTick();
+ }else if(sharedPhase==='flight'){
+  bettingOpen=false;
+  if(changed||previous!=='flight'||!playing)startSharedFlight();
+  sharedStatusText();
+ }else{
+  bettingOpen=false;clearInterval(sharedClockTimer);sharedClockTimer=null;
+  $('countdown').hidden=true;
+  crash=data.crash_multiplier;mult=crash;
+  if(changed||previous!=='crashed'){
+   // Keep the existing departure/fade effect. Joining a crash uses its
+   // exact authoritative trajectory; a live flight preserves its position.
+   if(!playing){
+    flightElapsed=Math.max(0,Math.log((crash+.8333333333333333)/1.8333333333333333)/.00012);
+    flightVisible=true;playing=true;drawChart();
+   }
+   animateCrash();
+  }
+  sharedStatusText();
+ }
+ update();
+ return true;
+}
+function sharedFailure(error){
+ console.warn('ROCKETGRAM shared API:',error);
+ sharedNeedsSync=true;
+ bettingOpen=false;
+ $('status').textContent='⌛ Восстанавливаем связь с сервером...';
+ if(performance.now()-sharedSyncAt>SHARED_STALE_MS)$('reconnect').hidden=false;
+ update();
+}
+function sharedAuthFailure(){
+ sharedMode=false;sharedPollEpoch++;clearTimeout(sharedPollTimer);
+ clearInterval(sharedClockTimer);sharedClockTimer=null;
+ cancelAnimationFrame(timer);roundGeneration++;playing=false;
+ stopEngineSound();authToken=null;walletReady=false;
+ showConnectionError('⚠️ Сессия Telegram закончилась. Подключитесь снова.');
+}
+function scheduleSharedPoll(delay=SHARED_POLL_MS){
+ clearTimeout(sharedPollTimer);
+ if(!sharedMode||!authToken||document.hidden)return;
+ sharedPollTimer=setTimeout(pollSharedRound,delay);
+}
+async function pollSharedRound(){
+ if(!sharedMode||!authToken||sharedPollBusy||document.hidden)return;
+ sharedPollBusy=true;
+ const epoch=sharedPollEpoch,token=authToken,sent=performance.now();
+ try{
+  const response=await fetchWithTimeout(API_BASE+'/api/shared/state',{
+   headers:{'Authorization':'Bearer '+token}
+  },5000);
+  const data=await response.json();
+  if(epoch!==sharedPollEpoch||token!==authToken)return;
+  if(response.status===401||(response.status===404&&data.error==='Player not found')){
+   sharedAuthFailure();return;
+  }
+  if(!response.ok)throw new Error(data.error||'Shared API unavailable');
+  applySharedState(data,sent);
+ }catch(error){if(epoch===sharedPollEpoch)sharedFailure(error);}
+ finally{
+  sharedPollBusy=false;
+  if(epoch===sharedPollEpoch)scheduleSharedPoll();
+ }
+}
+async function sharedAction(kind){
+ const isBet=kind==='bet';
+ if(!sharedActionsReady()||sharedRoundId===null)return;
+ if(isBet&&(!bettingOpen||sharedPhase!=='betting'||betPlaced||sharedBetPending))return;
+ if(!isBet&&(!playing||sharedPhase!=='flight'||!betPlaced||cashoutPending||awaitingRoundResult))return;
+ const roundId=sharedRoundId;
+ const amount=Number($('bet').value);
+ if(isBet&&(!Number.isFinite(amount)||amount<.01||amount>balance||Math.abs(amount-Math.round(amount*100)/100)>1e-8)){
+  $('status').textContent='Недостаточно монет или неверная ставка';return;
+ }
+ if(isBet)sharedBetPending=true;else cashoutPending=true;
+ const epoch=sharedPollEpoch,token=authToken,sent=performance.now();
+ update();
+ $('status').textContent=isBet?'⏳ Подтверждаем ставку...':'⌛ Подтверждаем выигрыш...';
+ try{
+  const response=await fetchWithTimeout(API_BASE+'/api/shared/'+kind,{
+   method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+   body:JSON.stringify(isBet?{round_id:roundId,bet:amount}:{round_id:roundId})
+  },5000);
+  const data=await response.json();
+  if(epoch!==sharedPollEpoch||authToken!==token)return;
+  if(response.status===401||(response.status===404&&data.error==='Player not found')){
+   sharedAuthFailure();return;
+  }
+  if(data.state)applySharedState(data.state,sent);
+  else if(response.ok)throw new Error('Missing authoritative state');
+  if(!response.ok||!data.ok){
+   if(!data.state&&response.status>=500)throw new Error(data.error||'Action failed');
+   if(sharedRoundId===roundId){
+    const labels={'Betting closed':'Ставки уже закрыты','Cashout closed':'Раунд уже завершён','Insufficient balance':'Недостаточно монет','Bet already placed':'Ставка уже принята','No bet':'В этом раунде нет ставки'};
+    $('status').textContent='⚠️ '+(labels[data.error]||'Действие не принято');
+   }
+  }else if(sharedRoundId===roundId){
+   if(isBet)$('status').textContent='✅ Ставка принята!';
+   else $('status').textContent='🎉 Выигрыш: '+Number(data.payout).toFixed(2)+' монет';
+  }
+ }catch(error){if(epoch===sharedPollEpoch)sharedFailure(error);}
+ finally{
+  if(epoch===sharedPollEpoch){
+   if(isBet)sharedBetPending=false;else cashoutPending=false;
+   update();
+   if(sharedNeedsSync)scheduleSharedPoll(0);
+  }
+ }
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!sharedMode)return;
+ if(document.hidden){clearTimeout(sharedPollTimer);sharedNeedsSync=true;bettingOpen=false;update();}
+ else if(!sharedPollBusy){scheduleSharedPoll(0);}
+});
+
 async function verifyRoundService(){
  if(checkingRoundApi)return;
  checkingRoundApi=true;
@@ -546,7 +798,26 @@ async function verifyRoundService(){
  update();
  $('status').textContent='Проверяем доступность сервера раундов...';
  try{
-  // A read-only probe: no round is created and no coins are deducted.
+  // Prefer the new shared protocol. Only an absent endpoint permits a
+  // legacy fallback (during staged deployment); transient failures do not.
+  const sent=performance.now();
+  const sharedResponse=await fetchWithTimeout(API_BASE+'/api/shared/state',{
+   headers:{'Authorization':'Bearer '+authToken}
+  });
+  const sharedData=await sharedResponse.json().catch(()=>null);
+  if(sharedResponse.ok&&validSharedState(sharedData)){
+   sharedMode=true;sharedPollEpoch++;sharedRoundId=null;sharedPhase=null;
+   sharedHistoryKey='';sharedLastServerTime=-Infinity;sharedNeedsSync=false;
+   sharedBetPending=false;cashoutPending=false;
+   walletReady=true;startPresenceUpdates();
+   applySharedState(sharedData,sent);scheduleSharedPoll();
+   return;
+  }
+  if(sharedResponse.status!==404||sharedData?.error==='Player not found'){
+   if(sharedResponse.status===401||sharedData?.error==='Player not found')authToken=null;
+   throw new Error(sharedData?.error||'Shared round API unavailable');
+  }
+  // Existing game endpoints still work for older published versions.
   const response=await fetchWithTimeout(API_BASE+'/api/round/state',{
    headers:{'Authorization':'Bearer '+authToken}
   });
@@ -563,6 +834,7 @@ async function verifyRoundService(){
  }finally{checkingRoundApi=false;}
 }
 function retryConnection(){
+ if(sharedMode&&authToken){scheduleSharedPoll(0);return;}
  if(checkingRoundApi||playing||bettingOpen)return;
  $('reconnect').hidden=true;
  if(pendingRoundStart&&authToken)beginRound();
@@ -950,16 +1222,17 @@ function update(){
  $('win').textContent=betPlaced&&playing
   ?(bet*mult).toFixed(2):'0';
 
+ const actionReady=!sharedMode||sharedActionsReady();
  const quickButtons=$('quick-bets').querySelectorAll('button');
  quickButtons.forEach(button=>{
   const amount=Number(button.textContent);
   button.classList.toggle('selected',amount===Number($('bet').value));
-  button.disabled=!bettingOpen||betPlaced;
+  button.disabled=!bettingOpen||betPlaced||(sharedMode&&(!actionReady||sharedBetPending));
  });
 
- $('bet').disabled=!bettingOpen||betPlaced;
- $('start').disabled=!walletReady||!bettingOpen||betPlaced;
- $('cash').disabled=!playing||!betPlaced||cashoutPending||awaitingRoundResult;
+ $('bet').disabled=!bettingOpen||betPlaced||(sharedMode&&(!actionReady||sharedBetPending));
+ $('start').disabled=!walletReady||!bettingOpen||betPlaced||(sharedMode&&(!actionReady||sharedBetPending));
+ $('cash').disabled=!playing||!betPlaced||cashoutPending||awaitingRoundResult||(sharedMode&&(!actionReady||sharedPhase!=='flight'));
 
 }
 
@@ -1005,6 +1278,7 @@ function scheduleNextRound(){
 }
 
 function startGame(){
+ if(sharedMode){sharedAction('bet');return;}
  if(!walletReady||!bettingOpen||betPlaced)return;
  const amount=Number($('bet').value);
  if(!Number.isFinite(amount)||amount<=0||amount>balance){
@@ -1085,6 +1359,10 @@ async function beginRound(){
   crash=1+Math.random()*7;
   $('status').textContent='🚀 Ракета взлетает!';
  }
+ startFlightVisual(roundStart,generation);
+}
+
+function startFlightVisual(roundStart,generation){
  playSound('launch');
  startEngineSound();
  const rocket=$('rocket');
@@ -1098,7 +1376,7 @@ async function beginRound(){
 
  function animateRound(now){
   if(!playing||generation!==roundGeneration)return;
-  flightElapsed=Math.max(flightElapsed,Math.max(0,now-roundStart));
+  flightElapsed=Math.max(flightElapsed,Math.max(0,now-(sharedMode?sharedStartPerf:roundStart)));
   if(serverRound){
    // The server currently uses a maximum of 8x. Stop extrapolating at that
    // ceiling if a network response is delayed; only the server settles bets.
@@ -1187,6 +1465,7 @@ async function checkServerRound(generation){
 }
 
 async function cashOut(){
+ if(sharedMode){await sharedAction('cashout');return;}
  if(!playing||!betPlaced||cashoutPending||awaitingRoundResult)return;
  if(serverRound){
   cashoutPending=true;
@@ -1247,6 +1526,7 @@ function animateCrash(){
  $('mult').classList.add('crashed');
  stopEngineSound();
  playSound('crash');
+ const generation=roundGeneration;
  const rocket=$('rocket');
  const gameField=document.querySelector('.game');
  const tip=flightGeometry(flightElapsed,chartWidth,chartHeight).tip;
@@ -1255,7 +1535,7 @@ function animateCrash(){
  gameField.classList.remove('crash-impact');
  void gameField.offsetWidth;
  gameField.classList.add('crash-impact');
- setTimeout(()=>gameField.classList.remove('crash-impact'),480);
+ setTimeout(()=>{if(generation===roundGeneration)gameField.classList.remove('crash-impact');},480);
 
  crashLineProgress=0;
  rocket.classList.add('departing');
@@ -1264,6 +1544,7 @@ function animateCrash(){
  const started=performance.now();
  let lastProgress=-1;
  function depart(now){
+  if(generation!==roundGeneration)return;
   const elapsed=Math.max(0,now-started);
   const progress=Math.min(1,elapsed/760);
   if(progress!==lastProgress){
@@ -1291,6 +1572,10 @@ function endGame(){
  cancelAnimationFrame(timer);
  clearInterval(serverPoll);serverPoll=null;
  $('cash').disabled=true;
+ if(sharedMode){
+  // The next shared server state, not a local timer, starts the next round.
+  sharedStatusText();update();return;
+ }
  if(betPlaced){
   if(myPlayer){myPlayer.status='lost';renderDemoPlayers();}
   $('status').textContent='💥 Краш! Ставка проиграна';

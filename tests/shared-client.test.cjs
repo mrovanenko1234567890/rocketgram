@@ -1,0 +1,68 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+let source=fs.readFileSync(require('path').join(__dirname,'..','index.html'),'utf8').split('<script>').at(-1).split('</script>')[0];
+source=source.replace(/\ninitTelegramWebApp\(\);\s*$/,'\n');
+function createClient(startTime){
+ let now=startTime,next=0;
+ const frames=new Map(),intervals=new Map(),timeouts=new Map();
+ function el(){
+  const o={style:{setProperty(){}},children:[],classList:{add(){},remove(){},toggle(){}},hidden:false,disabled:false,
+    value:'100',offsetWidth:92,offsetHeight:54,clientWidth:320,clientHeight:250,width:0,height:0,
+    append(...items){this.children.push(...items);for(const x of items)x.parent=this;},
+    prepend(item){this.children.unshift(item);item.parent=this;},
+    remove(){this.parent?.children.splice(this.parent.children.indexOf(this),1);},
+    querySelectorAll(){return this.children;},getContext(){return new Proxy({}, {get:()=>()=>{}});}};
+  Object.defineProperty(o,'lastElementChild',{get(){return o.children.at(-1)}});
+  let text='';Object.defineProperty(o,'textContent',{get(){return text},set(v){text=String(v);o.children=[];}});
+  return o;
+ }
+ const els=new Map();const get=id=>{if(!els.has(id))els.set(id,el());return els.get(id);};
+ for(const n of [50,100,250,500]){const e=el();e.textContent=n;get('quick-bets').append(e);}
+ const document={hidden:false,getElementById:get,querySelector:get,createElement:el,addEventListener(){}};
+ const environment={document,window:{addEventListener(){},devicePixelRatio:1},performance:{now:()=>now},console,
+   requestAnimationFrame:cb=>{frames.set(++next,cb);return next;},cancelAnimationFrame:id=>frames.delete(id),
+   setInterval:(cb,ms)=>{intervals.set(++next,{cb,ms});return next;},clearInterval:id=>intervals.delete(id),
+   setTimeout:(cb,ms)=>{timeouts.set(++next,{cb,ms});return next;},clearTimeout:id=>timeouts.delete(id),
+   AbortController,fetch:()=>{throw Error('Network calls must be mocked in this test')},Math,Date};
+ const context=vm.createContext(environment);
+ vm.runInContext(source,context);vm.runInContext('sharedMode=true;walletReady=true;authToken="test";soundEnabled=false;',context);
+ const run=expr=>vm.runInContext(expr,context);
+ const setTime=t=>{now=t;};
+ const frame=t=>{now=t;const jobs=[...frames.values()];frames.clear();for(const f of jobs)f(t);};
+ const snap=(state,sent=now-80,received=now)=>{context.__snapshot=state;return run('applySharedState(__snapshot,'+sent+','+received+')');};
+ return {run,setTime,frame,snap,get,context,frames,intervals,timeouts};
+}
+function state(overrides={}){
+ return {ok:true,protocol:'shared-v1',round_id:1,phase:'betting',server_time:1000,started_at:1003,multiplier:1,balance:1000,
+  bet:0,bet_status:'none',payout:0,cashout_multiplier:null,crash_multiplier:null,history:[],...overrides};
+}
+const a=createClient(300),b=createClient(700000);
+a.snap(state());b.snap(state());assert.equal(a.get('countdown-number').textContent,'3');assert.equal(b.get('countdown-number').textContent,'3');assert.equal(a.get('start').disabled,false);
+const req={phase:'betting',bet:100,bet_status:'active',balance:900,server_time:1000.5};
+a.setTime(800);a.snap(state(req));assert.equal(a.get('balance').textContent,'900.00');assert.equal(a.get('start').disabled,true);
+b.setTime(700500);b.snap(state({server_time:1000.5,bet:200,bet_status:'active',balance:800}));assert.equal(b.get('balance').textContent,'800.00');
+// A delayed response cannot overwrite a confirmed bet, even if it arrives later.
+assert.equal(a.snap(state({server_time:1000.2})),false);assert.equal(a.run('balance'),900);
+// Both clients share the same server time despite very different local clocks.
+const f={phase:'flight',server_time:1004,multiplier:1.2337};
+a.setTime(4300);a.snap(state({...req,...f}));b.setTime(704000);b.snap(state({...f,bet:200,bet_status:'active',balance:800}));
+a.frame(4400);b.frame(704100);assert.ok(Math.abs(a.run('mult')-b.run('mult'))<1e-8);assert.equal(a.get('cash').disabled,false);
+a.setTime(4500);a.snap(state({...f,server_time:1004.2,bet:100,bet_status:'cashed_out',payout:125,balance:1025}));
+assert.equal(a.get('cash').disabled,true);assert.equal(a.get('balance').textContent,'1025.00');
+// Crash arrives for both clients. Old state after crash must not revive the flight.
+const crash={phase:'crashed',server_time:1010,crash_multiplier:3.25,multiplier:3.25,history:[{round_id:1,multiplier:3.25}]};
+a.setTime(10300);a.snap(state({...crash,bet:100,bet_status:'cashed_out',payout:125,balance:1025}));
+b.setTime(710000);b.snap(state({...crash,bet:200,bet_status:'lost',balance:800}));
+assert.equal(a.run('playing'),false);assert.equal(b.run('playing'),false);
+assert.equal(a.get('mult').textContent,'3.25x');assert.equal(b.get('mult').textContent,'3.25x');
+assert.equal(a.get('history').children.length,1);a.snap(state({...crash,server_time:1010.1,bet:100,bet_status:'cashed_out',payout:125,balance:1025}));assert.equal(a.get('history').children.length,1);
+assert.equal(a.snap(state({...f,server_time:1010.2,bet:100,bet_status:'active',balance:900})),false);
+a.frame(11500);b.frame(711200);assert.equal(a.run('bettingOpen'),false);assert.equal(a.run('playing'),false);
+const second=state({round_id:2,server_time:1012,started_at:1015,balance:1025,history:crash.history});
+a.setTime(12300);a.snap(second);assert.equal(a.get('countdown-number').textContent,'3');assert.equal(a.get('start').disabled,false);
+assert.equal(a.snap(state({...crash,server_time:1012.1})),false);assert.equal(a.run('sharedRoundId'),2);
+// Deadline passes with no state response: local countdown must not reopen.
+a.setTime(15500);a.run('sharedCountdownTick()');assert.equal(a.get('start').disabled,true);
+a.snap(state({...second,server_time:1014.95}));assert.equal(a.get('start').disabled,true);
+a.run('sharedFailure(new Error("network"))');assert.equal(a.get('start').disabled,true);
+a.snap(state({...second,round_id:3,server_time:1018,started_at:1021}));assert.equal(a.get('start').disabled,false);
+console.log('PASS client: common countdown/flight on different clocks, authoritative balances, separate wagers, stale packet rejection, crash/departure, history dedup, deadline and recovery');
