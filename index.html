@@ -385,7 +385,7 @@ placeholder="Размер ставки">
 
 <section id="players-panel" aria-label="Демонстрационная лента игроков">
  <div id="players-heading">
-  <strong>👥 Игроки за раунд</strong>
+  <strong>👥 Игроки ROCKETGRAM</strong>
  </div>
  <div id="players-feed"></div>
 </section>
@@ -404,13 +404,34 @@ let authToken=null,walletReady=false;
 let serverRound=false,serverPoll=null,serverRoundStartedAt=0;
 let demoPlayers=[];
 let myPlayer=null;
+let onlinePlayers=[];
+let presenceTimer=null,playersPollTimer=null;
 let telegramDisplayName='Игрок Telegram';
 const demoNames=['NovaFox','PixelRay','LunaJet','MaxVolt','SkyByte','TurboCat','NeonWolf','AstroMia'];
 function renderDemoPlayers(){
  const feed=$('players-feed');
  if(!feed)return;
  feed.textContent='';
- demoPlayers.forEach(player=>{
+ onlinePlayers.forEach(player=>{
+  const row=document.createElement('div');
+  row.className='player-row'+(player.is_me?' my-player-row':'');
+  const main=document.createElement('div');
+  main.className='player-main';
+  const name=document.createElement('span');
+  name.className='player-name';
+  name.textContent=player.name+(player.is_me?' (Вы)':'');
+  const detail=document.createElement('span');
+  detail.className='player-stake';
+  detail.textContent='Участник ROCKETGRAM';
+  main.append(name,detail);
+  const result=document.createElement('span');
+  result.className='player-result active';
+  result.textContent='В сети';
+  row.append(main,result);
+  feed.append(row);
+ });
+ const placeholders=Math.max(0,6-onlinePlayers.length);
+ demoPlayers.slice(0,placeholders).forEach(player=>{
   const row=document.createElement('div');
   row.className='player-row';
   const main=document.createElement('div');
@@ -430,26 +451,39 @@ function renderDemoPlayers(){
   row.append(main,result);
   feed.append(row);
  });
- if(myPlayer){
-  const row=document.createElement('div');
-  row.className='player-row my-player-row';
-  const main=document.createElement('div');
-  main.className='player-main';
-  const name=document.createElement('span');
-  name.className='player-name';
-  name.textContent=myPlayer.name+' (Вы)';
-  const stake=document.createElement('span');
-  stake.className='player-stake';
-  stake.textContent='Ставка '+myPlayer.stake+' монет';
-  main.append(name,stake);
-  const result=document.createElement('span');
-  result.className='player-result '+myPlayer.status;
-  if(myPlayer.status==='won')result.textContent='+'+Number(myPlayer.payout||0).toFixed(2);
-  else if(myPlayer.status==='lost')result.textContent='Краш';
-  else result.textContent='В игре';
-  row.append(main,result);
-  feed.prepend(row);
+}
+async function refreshOnlinePlayers(){
+ if(!authToken)return;
+ try{
+  const response=await fetch(API_BASE+'/api/players/online',{
+   headers:{'Authorization':'Bearer '+authToken}
+  });
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.error||'Не удалось загрузить игроков');
+  onlinePlayers=Array.isArray(data.players)?data.players:[];
+  renderDemoPlayers();
+ }catch(error){
+  console.warn('ROCKETGRAM online players update failed:',error);
  }
+}
+async function sendPresence(){
+ if(!authToken)return;
+ try{
+  await fetch(API_BASE+'/api/presence',{
+   method:'POST',
+   headers:{'Authorization':'Bearer '+authToken}
+  });
+ }catch(error){
+  console.warn('ROCKETGRAM presence update failed:',error);
+ }
+}
+function startPresenceUpdates(){
+ clearInterval(presenceTimer);
+ clearInterval(playersPollTimer);
+ sendPresence();
+ refreshOnlinePlayers();
+ presenceTimer=setInterval(sendPresence,30000);
+ playersPollTimer=setInterval(refreshOnlinePlayers,10000);
 }
 function startDemoPlayers(){
  demoPlayers=Array.from({length:6},()=>{
@@ -537,6 +571,7 @@ async function initTelegramWebApp(){
    avatar.classList.add('visible');
   }
   $('status').textContent='✅ Профиль подключён. Можно играть!';
+  startPresenceUpdates();
   update();
   scheduleNextRound();
  }catch(error){
