@@ -299,7 +299,7 @@ button:disabled{opacity:.38;box-shadow:none}
 
 .rocket-image{display:block;width:100%;height:100%;object-fit:contain;transform:rotate(-32deg);pointer-events:none}
 </style>
-<link rel="stylesheet" href="nebula.css?v=1">
+<link rel="stylesheet" href="nebula.css?v=2">
 
 </head>
 
@@ -319,6 +319,11 @@ button:disabled{opacity:.38;box-shadow:none}
  <span class="wallet-coin" aria-hidden="true"><span>RG</span></span>
  <div class="wallet-copy"><span class="wallet-label">Баланс</span><b id="balance">1000</b></div>
 </div>
+
+<section class="neon-history" aria-labelledby="history-heading">
+ <h3 id="history-heading">Последние раунды</h3>
+ <div id="history" tabindex="0" role="region" aria-label="Последние коэффициенты, новые слева"></div>
+</section>
 
 <div class="game">
 
@@ -377,10 +382,6 @@ placeholder="Размер ставки">
  </div>
  <div id="players-feed"></div>
 </section>
-
-<h3>История игр</h3>
-
-<div id="history"></div>
 
 </div>
 

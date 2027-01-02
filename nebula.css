@@ -86,3 +86,79 @@ header {
   .wallet-card {padding:10px 12px;gap:12px}
   .wallet-coin {width:42px;height:42px;flex-basis:42px}
 }
+
+/* NEON: one horizontally scrollable strip of actual completed rounds. */
+.neon-history {
+  margin:0 0 11px;
+  min-width:0;
+  text-align:left;
+}
+.neon-history h3 {
+  margin:0 0 6px 2px;
+  color:#95a9c8;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.25px;
+  line-height:1.2;
+}
+.neon-history #history {
+  display:flex;
+  flex-wrap:nowrap;
+  justify-content:flex-start;
+  align-items:center;
+  gap:6px;
+  min-height:36px;
+  max-height:none;
+  width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:1px 2px 3px;
+  scrollbar-width:none;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.neon-history #history::-webkit-scrollbar {display:none}
+.neon-history #history:focus-visible {
+  outline:1px solid #65dfff;
+  outline-offset:2px;
+  border-radius:12px;
+}
+.neon-history #history .history-chip {
+  flex:0 0 auto;
+  min-width:58px;
+  padding:7px 10px;
+  border-radius:10px;
+  font-size:13px;
+  line-height:1.25;
+  font-weight:800;
+  letter-spacing:.05px;
+  border:1px solid transparent;
+  white-space:nowrap;
+  margin:0;
+  text-align:center;
+}
+.neon-history #history .history-chip.low {
+  color:#80baff;background:#182b48;border-color:#639df229;
+}
+.neon-history #history .history-chip.medium {
+  color:#ba92ff;background:#302044;border-color:#ba92ff29;
+}
+.neon-history #history .history-chip.high {
+  color:#65efbd;background:#143b34;border-color:#65efbd29;
+}
+.neon-history #history:empty::before {
+  content:'Пока нет завершённых раундов';
+  display:block;
+  color:#8499b9;
+  font-size:12px;
+  padding:8px 10px;
+  width:100%;
+  background:#121e33;
+  border:1px solid #536eae33;
+  border-radius:10px;
+  white-space:normal;
+}
+@media(max-width:380px) {
+  .neon-history #history {gap:5px}
+  .neon-history #history .history-chip {min-width:55px;padding:7px 8px;font-size:12px}
+}
